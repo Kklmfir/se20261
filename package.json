@@ -1,0 +1,12 @@
+{
+  "name": "let-me-cook",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Let Me Cook — a recipe sharing web app (SE20261 final project, President University)",
+  "scripts": {
+    "dev": "npx --yes serve . -l 5173",
+    "start": "npx --yes serve . -l 5173"
+  },
+  "keywords": ["recipes", "community", "supabase", "react", "static-site"],
+  "license": "MIT"
+}

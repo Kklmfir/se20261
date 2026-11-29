@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Let Me Cook — a recipe sharing community for home cooks. Find, save, and share your favorite recipes.">
+    <meta name="color-scheme" content="light dark">
+    <title>Let Me Cook — Temukan &amp; Bagikan Resep Favoritmu</title>
+
+    <!-- Fonts: Poppins (headings) · EB Garamond (body) — both SIL Open Font License -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+
+    <!-- Design system -->
+    <link rel="stylesheet" href="assets/css/style.css">
+
+    <!-- Theme + language bootstrap: runs before first paint so there is no flash -->
+    <script src="assets/js/theme-bootstrap.js"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- Runtime: React 18 + htm (JSX-like templates, no build step) + Supabase -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/htm@3/dist/htm.umd.js"></script>
+    <!-- Supabase JS SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- Environment config (Supabase URL + anon key) -->
+    <script src="assets/js/config.js"></script>
+
+    <!-- App modules (plain JS, dependency order) -->
+    <script src="assets/js/i18n.js"></script>
+    <script src="assets/js/theme-manager.js"></script>
+    <script src="assets/js/supabase-client.js"></script>
+    <script src="assets/js/api-auth.js"></script>
+    <script src="assets/js/api-recipes.js"></script>
+    <script src="assets/js/api-comments.js"></script>
+    <script src="assets/js/api-storage.js"></script>
+    <script src="assets/js/components.js"></script>
+    <script src="assets/js/components-detail.js"></script>
+    <script src="assets/js/app.js"></script>
+</body>
+</html>

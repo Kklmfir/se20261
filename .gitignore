@@ -1,0 +1,22 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Node (not required — the app has no build step, kept for optional tooling)
+node_modules/
+npm-debug.log*
+
+# Local env / secrets (real credentials go in assets/js/config.js, which IS committed
+# because the anon key is meant to be public — RLS protects the data)
+.env
+.env.local
+
+# Preview / scratch
+.preview/
+*.tmp

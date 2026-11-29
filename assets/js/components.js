@@ -1,0 +1,522 @@
+/* ============================================================
+   Let Me Cook — UI components
+   Templates use htm (tagged-template JSX) bound to React.createElement,
+   so there is no build step and everything works from a static host.
+   ============================================================ */
+(function () {
+  "use strict";
+
+  var React = window.React;
+  var html = window.htm.bind(React.createElement);
+  var useState = React.useState;
+  var useEffect = React.useEffect;
+
+  /* ---------------------------------------------------------- Icons */
+  var ICON_PATHS = {
+    search: html`<circle cx="11" cy="11" r="7"></circle><path d="m20.5 20.5-4.2-4.2"></path>`,
+    plus: html`<path d="M12 5v14M5 12h14"></path>`,
+    bookmark: html`<path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z"></path>`,
+    heart: html`<path d="M12 20s-7-4.5-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.5 12 20 12 20Z"></path>`,
+    sun: html`<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"></path>`,
+    moon: html`<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path>`,
+    settings: html`<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"></path>`,
+    globe: html`<circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c2.4 2.4 3.6 5.6 3.6 9S14.4 18.6 12 21C9.6 18.6 8.4 15.4 8.4 12S9.6 5.4 12 3Z"></path>`,
+    user: html`<circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"></path>`,
+    clock: html`<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>`,
+    close: html`<path d="M6 6l12 12M18 6L6 18"></path>`,
+    chef: html`<path d="M6 20h12M7 20v-3M17 20v-3M6 9a3 3 0 1 1 2-5.2A3.5 3.5 0 0 1 12 2a3.5 3.5 0 0 1 4 1.8A3 3 0 1 1 18 9v8H6V9Z"></path>`,
+    back: html`<path d="M15 5l-7 7 7 7"></path>`,
+    camera: html`<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"></path><circle cx="12" cy="13.5" r="3.2"></circle>`,
+    trash: html`<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"></path>`,
+    send: html`<path d="M21 3 10.5 13.5M21 3l-6.5 18-5-8-8-5L21 3Z"></path>`,
+    comment: html`<path d="M20 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2Z"></path>`,
+    logout: html`<path d="M15 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3M10 8l-4 4 4 4M6 12h9"></path>`,
+  };
+
+  function Icon(props) {
+    var size = props.size || 18;
+    return html`<svg xmlns="http://www.w3.org/2000/svg" width=${size} height=${size} viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" strokeWidth=${props.filled ? 0 : 1.8}
+        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+        style=${{ fill: props.filled ? "currentColor" : "none", display: "block" }}>
+      ${ICON_PATHS[props.name] || null}
+    </svg>`;
+  }
+
+  /* ------------------------------------------------- Settings popover */
+  function SettingsPopover(props) {
+    var t = props.t;
+    var theme = props.theme, setTheme = props.setTheme;
+    var lang = props.lang, setLang = props.setLang;
+    var open = props.open, onClose = props.onClose;
+    var ref = React.useRef(null);
+
+    useEffect(function () {
+      if (!open) return;
+      function onDocClick(e) {
+        if (ref.current && !ref.current.contains(e.target)) onClose();
+      }
+      function onKey(e) { if (e.key === "Escape") onClose(); }
+      document.addEventListener("mousedown", onDocClick);
+      document.addEventListener("keydown", onKey);
+      return function () {
+        document.removeEventListener("mousedown", onDocClick);
+        document.removeEventListener("keydown", onKey);
+      };
+    }, [open, onClose]);
+
+    if (!open) return null;
+
+    function Segmented(group, options, value, onChange) {
+      return html`<div className="segmented" role="group" aria-label=${group}>
+        ${options.map(function (opt) {
+          return html`<button key=${opt.value} type="button" className="segmented__btn"
+              aria-pressed=${value === opt.value ? "true" : "false"}
+              onClick=${function () { onChange(opt.value); }}>${opt.label}</button>`;
+        })}
+      </div>`;
+    }
+
+    return html`<div className="settings-panel" ref=${ref} role="dialog" aria-label=${t("settings.title")}>
+      <div className="settings-group">
+        <div className="settings-label">${t("settings.theme")}</div>
+        ${Segmented(t("settings.theme"), [
+          { value: "light", label: t("settings.theme.light") },
+          { value: "dark", label: t("settings.theme.dark") },
+          { value: "system", label: t("settings.theme.system") },
+        ], theme, setTheme)}
+      </div>
+      <div className="settings-group">
+        <div className="settings-label">${t("settings.lang")}</div>
+        ${Segmented(t("settings.lang"), [
+          { value: "id", label: t("settings.lang.id") },
+          { value: "en", label: t("settings.lang.en") },
+        ], lang, setLang)}
+      </div>
+    </div>`;
+  }
+
+  /* ------------------------------------------------------------ Header */
+  function Header(props) {
+    var t = props.t;
+    var [openSettings, setOpenSettings] = useState(false);
+    var user = props.user;
+    var tabs = [
+      { id: "home", label: t("nav.home"), icon: "chef" },
+      { id: "write", label: t("nav.write"), icon: "plus" },
+      { id: "profile", label: t("nav.profile"), icon: "user" },
+    ];
+
+    return html`<header className="site-header">
+      <div className="container site-header__inner">
+        <button className="brand" onClick=${function () { props.onNavigate("home"); }} aria-label=${t("brand.name")}>
+          <span className="brand__mark" aria-hidden="true">LC</span>
+          <span className="brand__name">${t("brand.name")}</span>
+        </button>
+
+        <div className="header-actions">
+          <nav className="nav-tabs" style=${{ display: "flex", gap: "0.25rem" }}>
+            ${tabs.map(function (tab) {
+              var active = props.activeTab === tab.id;
+              return html`<button key=${tab.id} type="button"
+                  className=${"btn btn--ghost" + (active ? " btn--active" : "")}
+                  aria-current=${active ? "page" : "false"}
+                  onClick=${function () { props.onNavigate(tab.id); }}>
+                <span aria-hidden="true" style=${{ display: "flex" }}><${Icon} name=${tab.icon} size=${16} /></span>
+                <span className="label">${tab.label}</span>
+              </button>`;
+            })}
+          </nav>
+
+          ${user
+            ? html`<span className="btn btn--ghost" style=${{ pointerEvents: "none", gap: "0.4rem" }}
+                  title=${user.email}>
+                <span className="avatar" aria-hidden="true">${(user.username || "?").charAt(0).toUpperCase()}</span>
+                <span className="label">${user.username}</span>
+              </span>`
+            : html`<button type="button" className="btn btn--outline btn--sm"
+                  onClick=${props.onRequestAuth}>
+                <${Icon} name="user" size=${15} />
+                <span className="label">${t("auth.signin")}</span>
+              </button>`}
+
+          <div className="settings-wrap">
+            <button type="button" className="icon-btn" title=${t("settings.open")} aria-label=${t("settings.open")}
+                aria-expanded=${openSettings ? "true" : "false"}
+                onClick=${function () { setOpenSettings(function (v) { return !v; }); }}>
+              <${Icon} name=${props.effectiveTheme === "dark" ? "moon" : "sun"} size=${17} />
+            </button>
+            <${SettingsPopover} t=${t} theme=${props.theme} setTheme=${props.setTheme}
+                lang=${props.lang} setLang=${props.setLang}
+                open=${openSettings} onClose=${function () { setOpenSettings(false); }} />
+          </div>
+        </div>
+      </div>
+    </header>`;
+  }
+
+  /* --------------------------------------------------------- Recipe card */
+  function RecipeCard(props) {
+    var r = props.recipe;
+    var t = props.t;
+    var saved = props.saved;
+    var description = (props.lang === "en" && r.description_en) ? r.description_en : r.description;
+
+    return html`<article className="recipe-card">
+      <div className="recipe-card__media" style=${{ cursor: "pointer" }}
+           onClick=${function () { props.onOpen(r.id); }}>
+        <img className="recipe-card__img" src=${r.image_url} alt=${r.title} loading="lazy" />
+        ${r.status === "draft" ? html`<span className="recipe-card__badge">${t("card.draft")}</span>` : null}
+        <button type="button" className="recipe-card__bookmark"
+            aria-label=${t("card.bookmark")} aria-pressed=${saved ? "true" : "false"}
+            title=${t("card.bookmark")}
+            onClick=${function (e) { e.stopPropagation(); props.onToggleSave(r.id); }}>
+          <${Icon} name="bookmark" size=${16} filled=${saved} />
+        </button>
+      </div>
+      <div className="recipe-card__body">
+        <h3 className="recipe-card__title" style=${{ cursor: "pointer" }}
+            onClick=${function () { props.onOpen(r.id); }}>${r.title}</h3>
+        <p className="recipe-card__desc">${description}</p>
+        <div className="recipe-card__meta">
+          <span className="recipe-card__author">
+            <span className="avatar" aria-hidden="true">${(r.author || "?").charAt(0).toUpperCase()}</span>
+            <span>${t("card.by", { name: r.author })}</span>
+          </span>
+          <span style=${{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+            <span className="like-pill" title=${t("comments.count", { n: r.comments || 0 })}>
+              <${Icon} name="comment" size=${13} />
+              ${r.comments || 0}
+            </span>
+            <span className="like-pill">
+              <${Icon} name="heart" size=${14} filled=${true} />
+              ${r.likes}
+            </span>
+          </span>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  /* -------------------------------------------------------- Write form */
+  function WriteRecipeForm(props) {
+    var t = props.t;
+    var [title, setTitle] = useState("");
+    var [description, setDescription] = useState("");
+    var [imageUrl, setImageUrl] = useState("");
+    var [minutes, setMinutes] = useState("");
+    var [servings, setServings] = useState("");
+    var [preview, setPreview] = useState(null);
+    var [file, setFile] = useState(null);
+    var [busy, setBusy] = useState(false);
+    var [err, setErr] = useState("");
+    var inputRef = React.useRef(null);
+
+    async function pickFile(e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      setErr("");
+      try {
+        var c = await window.LMC.api.storage.compress(f);
+        setPreview(c.dataUrl);
+        setFile(f);
+      } catch (ex) {
+        setErr(ex.message || t("toast.error"));
+      }
+    }
+
+    function buildPayload(status) {
+      return {
+        title: title.trim(),
+        description: description.trim(),
+        image_url: imageUrl.trim() || null,
+        cook_minutes: Number(minutes) || 0,
+        servings: Number(servings) || null,
+        status: status,
+      };
+    }
+
+    async function submit(status, event) {
+      if (event) event.preventDefault();
+      if (!title.trim() || !description.trim() || busy) return;
+
+      if (!props.user) {
+        props.onRequestAuth();
+        return;
+      }
+
+      setBusy(true);
+      setErr("");
+      try {
+        var payload = buildPayload(status);
+
+        // an uploaded photo wins over a pasted URL
+        if (file) {
+          var up = await window.LMC.api.storage.upload(file, props.user.id);
+          if (up.error) {
+            setErr(up.error.message || t("toast.error"));
+            return;
+          }
+          payload.image_url = up.url;
+        }
+
+        props.onCreate(payload);
+        setTitle(""); setDescription(""); setImageUrl("");
+        setMinutes(""); setServings(""); setPreview(null); setFile(null);
+        if (inputRef.current) inputRef.current.value = "";
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    return html`<section className="panel">
+      <h2 className="panel__title">${t("write.title")}</h2>
+      <p className="panel__hint">${t("write.hint")}</p>
+
+      ${!props.user ? html`<div className="signin-prompt">
+        <p>${t("profile.guest.note")}</p>
+        <button type="button" className="btn btn--primary btn--sm" onClick=${props.onRequestAuth}>
+          ${t("auth.signin")}
+        </button>
+      </div>` : null}
+
+      ${err ? html`<div className="form-error" role="alert">${err}</div>` : null}
+
+      <form onSubmit=${function (e) { submit("published", e); }}>
+        <div className="field">
+          <label className="field__label" htmlFor="recipe-title">${t("write.field.title")}</label>
+          <input id="recipe-title" className="field__input" type="text" required
+              value=${title} placeholder=${t("write.field.title.ph")}
+              onInput=${function (e) { setTitle(e.target.value); }} />
+        </div>
+
+        <div className="field">
+          <label className="field__label" htmlFor="recipe-desc">${t("write.field.desc")}</label>
+          <textarea id="recipe-desc" className="field__textarea" required rows="6"
+              value=${description} placeholder=${t("write.field.desc.ph")}
+              onInput=${function (e) { setDescription(e.target.value); }}></textarea>
+        </div>
+
+        <div className="field">
+          <label className="field__label" htmlFor="recipe-image">${t("write.field.image")}</label>
+          <input id="recipe-image" className="field__input" type="url"
+              value=${imageUrl} placeholder=${t("write.field.image.ph")}
+              onInput=${function (e) { setImageUrl(e.target.value); }} />
+        </div>
+
+        <div className="field">
+          <label className="upload-btn">
+            <${Icon} name="camera" size=${14} />
+            ${t("comments.attach")}
+            <input ref=${inputRef} type="file" accept="image/*" hidden onChange=${pickFile} />
+          </label>
+          ${preview ? html`<div className="composer__preview">
+            <img src=${preview} alt="recipe preview" />
+            <button type="button" className="composer__preview-remove" aria-label=${t("write.action.cancel")}
+                onClick=${function () {
+                  setPreview(null); setFile(null);
+                  if (inputRef.current) inputRef.current.value = "";
+                }}>✕</button>
+          </div>` : null}
+        </div>
+
+        <div className="field-row">
+          <div className="field" style=${{ marginBottom: 0 }}>
+            <label className="field__label" htmlFor="recipe-time">${t("write.field.time")}</label>
+            <input id="recipe-time" className="field__input" type="number" min="0"
+                value=${minutes} placeholder="30"
+                onInput=${function (e) { setMinutes(e.target.value); }} />
+          </div>
+          <div className="field" style=${{ marginBottom: 0 }}>
+            <label className="field__label" htmlFor="recipe-servings">${t("write.field.portions")}</label>
+            <input id="recipe-servings" className="field__input" type="number" min="1"
+                value=${servings} placeholder="4"
+                onInput=${function (e) { setServings(e.target.value); }} />
+          </div>
+        </div>
+
+        <div style=${{ display: "flex", gap: "0.6rem", marginTop: "1.4rem", flexWrap: "wrap" }}>
+          <button type="submit" className="btn btn--primary" disabled=${busy}
+              style=${{ opacity: busy ? 0.7 : 1 }}>
+            ${busy ? html`<span className="spinner"></span>` : html`<${Icon} name="plus" size=${15} />`}
+            ${t("write.action.publish")}
+          </button>
+          <button type="button" className="btn btn--outline" disabled=${busy}
+              onClick=${function () { submit("draft"); }}>
+            ${t("write.action.draft")}
+          </button>
+        </div>
+      </form>
+    </section>`;
+  }
+
+  /* ------------------------------------------------------------ Profile */
+  function ProfilePanel(props) {
+    var t = props.t;
+    var user = props.user;
+    var name = user ? user.username : t("profile.guest");
+
+    return html`<section className="panel profile-card">
+      <div className="profile-avatar" aria-hidden="true">${(name || "?").charAt(0).toUpperCase()}</div>
+      <h2 className="profile-name">${name}</h2>
+      <p className="profile-email">${user ? user.email : t("profile.email")}</p>
+
+      <div className="profile-stats">
+        <div><span className="stat__value">${props.stats.recipes}</span><span className="stat__label">${t("profile.recipes")}</span></div>
+        <div><span className="stat__value">${props.stats.bookmarks}</span><span className="stat__label">${t("profile.bookmarks")}</span></div>
+        <div><span className="stat__value">${props.stats.likes}</span><span className="stat__label">${t("profile.likes")}</span></div>
+      </div>
+
+      ${user
+        ? html`<button type="button" className="btn btn--outline btn--block"
+              onClick=${props.onSignOut}>
+            <${Icon} name="logout" size=${15} /> ${t("profile.action.logout")}
+          </button>`
+        : html`<div>
+            <p className="panel__hint">${t("profile.guest.note")}</p>
+            <button type="button" className="btn btn--primary btn--block"
+                onClick=${props.onAuth}>
+              ${t("profile.action.login")}
+            </button>
+          </div>`}
+    </section>`;
+  }
+
+  /* ------------------------------------------------------------- Footer */
+  function Footer(props) {
+    var t = props.t;
+    return html`<footer className="site-footer">
+      <div className="container site-footer__inner">
+        <span>© ${new Date().getFullYear()} ${t("brand.name")} — ${t("footer.tag")}</span>
+        <span>${t("footer.rights")}</span>
+      </div>
+    </footer>`;
+  }
+
+  /* -------------------------------------------------------------- Toast */
+  function Toast(props) {
+    if (!props.message) return null;
+    return html`<div role="status" style=${{
+      position: "fixed", bottom: "1.4rem", left: "50%", transform: "translateX(-50%)",
+      background: "var(--text-primary)", color: "var(--bg-app)",
+      padding: "0.7rem 1.1rem", borderRadius: "999px",
+      fontFamily: "var(--font-heading)", fontSize: "0.85rem", fontWeight: 600,
+      boxShadow: "var(--shadow-lg)", zIndex: 200,
+    }}>${props.message}</div>`;
+  }
+
+  /* ------------------------------------------------------------ Auth modal */
+  function AuthModal(props) {
+    var t = props.t;
+    var [mode, setMode] = useState("in");
+    var [email, setEmail] = useState("");
+    var [password, setPassword] = useState("");
+    var [username, setUsername] = useState("");
+    var [busy, setBusy] = useState(false);
+    var [error, setError] = useState("");
+    var [notice, setNotice] = useState("");
+
+    useEffect(function () {
+      function onKey(e) { if (e.key === "Escape") props.onClose(); }
+      document.addEventListener("keydown", onKey);
+      return function () { document.removeEventListener("keydown", onKey); };
+    }, [props.onClose]);
+
+    async function submit(e) {
+      if (e) e.preventDefault();
+      setError("");
+      setNotice("");
+      setBusy(true);
+      try {
+        if (mode === "in") {
+          var res = await LMC.api.auth.signIn(email, password);
+          if (res.error) { setError(res.error.message || t("toast.error")); return; }
+          props.onSuccess();
+        } else {
+          var up = await LMC.api.auth.signUp(email, password, username);
+          if (up.error) { setError(up.error.message || t("toast.error")); return; }
+          if (up.data && up.data.needsConfirmation) {
+            setNotice(t("auth.confirm"));
+            setMode("in");
+          } else {
+            props.onSuccess();
+          }
+        }
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    return html`<div className="modal-backdrop" onMouseDown=${function (e) {
+        if (e.target === e.currentTarget) props.onClose();
+      }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label=${t("auth.signin")}>
+        <div className="modal__head">
+          <div>
+            <h2 className="modal__title">${mode === "in" ? t("auth.title.in") : t("auth.title.up")}</h2>
+            <p className="modal__sub">${mode === "in" ? t("auth.sub.in") : t("auth.sub.up")}</p>
+          </div>
+          <button type="button" className="modal__close" aria-label=${t("settings.title")}
+              onClick=${props.onClose}><${Icon} name="close" size=${16} /></button>
+        </div>
+
+        <div className="tabs-switch" role="group">
+          <button type="button" className="tabs-switch__btn"
+              aria-pressed=${mode === "in" ? "true" : "false"}
+              onClick=${function () { setMode("in"); setError(""); setNotice(""); }}>${t("auth.signin")}</button>
+          <button type="button" className="tabs-switch__btn"
+              aria-pressed=${mode === "up" ? "true" : "false"}
+              onClick=${function () { setMode("up"); setError(""); setNotice(""); }}>${t("auth.signup")}</button>
+        </div>
+
+        ${error ? html`<div className="form-error" role="alert">${error}</div>` : null}
+        ${notice ? html`<div className="form-error" style=${{ color: "var(--brand-ink)", borderColor: "var(--border-strong)" }}>${notice}</div>` : null}
+
+        <form onSubmit=${submit}>
+          ${mode === "up" ? html`<div className="field">
+            <label className="field__label" htmlFor="auth-username">${t("auth.username")}</label>
+            <input id="auth-username" className="field__input" type="text"
+                value=${username} placeholder=${t("auth.username.ph")} autocomplete="nickname"
+                onInput=${function (e) { setUsername(e.target.value); }} />
+          </div>` : null}
+
+          <div className="field">
+            <label className="field__label" htmlFor="auth-email">${t("auth.email")}</label>
+            <input id="auth-email" className="field__input" type="email" required
+                value=${email} placeholder=${t("auth.email.ph")} autocomplete="email"
+                onInput=${function (e) { setEmail(e.target.value); }} />
+          </div>
+
+          <div className="field">
+            <label className="field__label" htmlFor="auth-password">${t("auth.password")}</label>
+            <input id="auth-password" className="field__input" type="password" required minlength="6"
+                value=${password} placeholder=${t("auth.password.ph")}
+                autocomplete=${mode === "in" ? "current-password" : "new-password"}
+                onInput=${function (e) { setPassword(e.target.value); }} />
+          </div>
+
+          <button type="submit" className="btn btn--primary btn--block" disabled=${busy}
+              style=${{ opacity: busy ? 0.7 : 1 }}>
+            ${busy ? html`<span className="spinner"></span>` : null}
+            ${busy ? t("auth.busy") : (mode === "in" ? t("auth.submit.in") : t("auth.submit.up"))}
+          </button>
+        </form>
+
+        ${LMC.db.isDemo ? html`<p className="form-note">${t("auth.demo.note")}</p>` : null}
+      </div>
+    </div>`;
+  }
+
+  window.LMC = window.LMC || {};
+  window.LMC.ui = {
+    html: html,
+    Icon: Icon,
+    Header: Header,
+    RecipeCard: RecipeCard,
+    WriteRecipeForm: WriteRecipeForm,
+    ProfilePanel: ProfilePanel,
+    AuthModal: AuthModal,
+    Footer: Footer,
+    Toast: Toast,
+  };
+})();
