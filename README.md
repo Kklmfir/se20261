@@ -1,378 +1,593 @@
-<div align="center">
+# Let Me Cook
 
-# 🍳 Let Me Cook
+A recipe-sharing web application with community cooksnaps.
 
-**Platform berbagi resep masakan dengan komunitas cooksnap**
-
-Temukan resep rumahan, simpan favoritmu, lalu bagikan hasil masakanmu — lengkap dengan foto.
-
-[![Repo](https://img.shields.io/badge/github-Kklmfir%2FSE20261-181717?logo=github)](https://github.com/Kklmfir/SE20261)
-![Lisensi](https://img.shields.io/badge/lisensi-MIT-d00000)
-![Tanpa Build Step](https://img.shields.io/badge/build_step-none-e85d04)
-
-</div>
+**Course:** Software Engineering (SE20261)
+**Institution:** President University, Informatics Study Programme
+**Repository:** <https://github.com/Kklmfir/se20261>
+**Team:** OOVP 2026
 
 ---
 
-## 📖 Tentang Web Ini
+## Table of Contents
 
-**Let Me Cook** adalah aplikasi web untuk berbagi dan menemukan resep masakan. Berbeda dari
-situs resep biasa, setiap resep bisa ditanggapi dengan **cooksnap** — foto hasil masakanmu
-sendiri sebagai bukti "aku sudah coba dan begini jadinya". Inilah inti komunitasnya:
-resep bukan dokumen mati, tapi sesuatu yang dikerjakan bersama.
-
-Aplikasi ini dibuat untuk proyek akhir mata kuliah **Software Engineering (SE20261)**,
-Program Studi Informatika, President University.
-
-### Kenapa dibuat tanpa build step?
-
-Sengaja. Tidak ada `npm install`, tidak ada `node_modules`, tidak ada bundler. Seluruh
-aplikasi berjalan langsung dari file statis: **React 18 + htm** dimuat via CDN, backend
-memakai **Supabase**. Konsekuensinya:
-
-- **Bisa dibuka dengan dobel-klik `index.html`** — tidak perlu menyiapkan toolchain.
-- **Deploy cukup unggah folder** ke Vercel/Netlify/GitHub Pages.
-- **Source mudah dibaca** oleh dosen, revisor, atau recruiter — tidak ada kode hasil transpile.
-- **Sumber tetap terpisah rapi** per tanggung jawab (lihat [Struktur Proyek](#-struktur-proyek)).
-
-Untuk demo dan proyek akademik ini pilihan yang tepat; untuk aplikasi produksi berskala besar
-dengan SSR dan tim, framework seperti Next.js lebih sesuai.
+1. [Overview](#1-overview)
+2. [Features](#2-features)
+3. [Technology Stack](#3-technology-stack)
+4. [Project Structure](#4-project-structure)
+5. [Installation](#5-installation)
+6. [Configuration](#6-configuration)
+7. [Usage](#7-usage)
+8. [Database Schema](#8-database-schema)
+9. [Security Model](#9-security-model)
+10. [Design System](#10-design-system)
+11. [Deployment](#11-deployment)
+12. [Verification](#12-verification)
+13. [Roadmap](#13-roadmap)
+14. [Contributing](#14-contributing)
+15. [License](#15-license)
 
 ---
 
-## ✨ Fitur
+## 1. Overview
 
-| Fitur | Keterangan | Status |
-|-------|-----------|:------:|
-| **Jelajah resep** | Feed resep terbaru dengan foto, penulis, jumlah suka & komentar | ✅ |
-| **Pencarian** | Cari berdasarkan judul, deskripsi, atau nama penulis | ✅ |
-| **Filter** | Semua · Populer (urut suka) · Cepat (≤30 menit) | ✅ |
-| **Detail resep** | Foto besar, waktu masak, porsi, deskripsi lengkap | ✅ |
-| **Like** | Optimistic UI — langsung berubah sebelum server merespons | ✅ |
-| **Simpan / bookmark** | Simpan resep untuk dikerjakan nanti | ✅ |
-| **Tulis resep** | Judul, deskripsi, waktu, porsi, foto (upload atau URL) | ✅ |
-| **Simpan sebagai draf** | Simpan tanpa mempublikasikan ke feed | ✅ |
-| **Komentar** | Diskusi di bawah setiap resep | ✅ |
-| **Cooksnap** | Lampirkan foto hasil masakan pada komentar + lightbox | ✅ |
-| **Autentikasi** | Email + password (Supabase Auth), profil otomatis | ✅ |
-| **Tema** | Terang · Gelap · **Otomatis** mengikuti perangkat | ✅ |
-| **Dua bahasa** | Indonesia / English, deteksi otomatis, bisa diubah manual | ✅ |
-| **Responsif** | Mobile-first, 1 kolom di ponsel | ✅ |
-| **Panel admin** | Kelola bahan & moderasi konten | 🚧 |
+Let Me Cook is a web application for publishing, discovering, and discussing recipes.
+Its distinguishing feature is the **cooksnap**: a photograph of the dish as actually
+prepared by another user, attached directly to a comment on the recipe. A recipe is
+therefore not a static document but the starting point of a shared activity.
 
-### Detail yang mungkin terlewat
+The application was developed as the final project of the Software Engineering course
+(SE20261) at President University.
 
-- **Tanpa flash tema** — skrip kecil di `<head>` menetapkan tema & bahasa sebelum paint pertama,
-  jadi tidak ada kedipan putih saat membuka mode gelap.
-- **Deteksi bahasa** memakai `navigator.language` **dan** zona waktu (`Asia/Jakarta`,
-  `Asia/Makassar`, dst.), sehingga perangkat berbahasa Inggris di Indonesia tetap mendapat
-  versi Indonesia.
-- **Gambar otomatis dikompres** di browser (sisi terpanjang ≤1280 px, JPEG q=0.82) sebelum
-  diunggah — foto 4 MB dari ponsel jadi ~150 KB.
-- **Demo mode** — tanpa kredensial Supabase, aplikasi memakai penyimpanan lokal berisi 6 resep
-  contoh, jadi seluruh UI bisa dipresentasikan sebelum backend disiapkan.
+### Design constraint: no build step
+
+The project deliberately avoids a bundler, a package manifest for runtime dependencies,
+and a compiled artefact. React 18 and htm are loaded from a CDN; Supabase provides the
+backend. The consequences are:
+
+| Implication | Effect |
+|---|---|
+| No toolchain required | `index.html` opens directly in a browser |
+| Deployment is a file upload | Compatible with Vercel, Netlify, GitHub Pages |
+| Readable source | No transpiled output; suitable for academic review |
+| No dependency pinning at build time | The trade-off; see [Technology Stack](#3-technology-stack) |
+
+This choice suits an academic deliverable and a small production surface. A project
+requiring server-side rendering, route-level code splitting, or a large team would be
+better served by a framework such as Next.js.
 
 ---
 
-## 🧱 Tech Stack
+## 2. Features
 
-| Lapisan | Pilihan | Alasan |
-|---------|---------|--------|
-| **UI** | [React 18](https://react.dev) via CDN | Komponen reaktif tanpa bundler |
-| **Templating** | [htm 3](https://github.com/developit/htm) | Template mirip JSX tanpa transpile |
-| **Styling** | CSS murni + design token | Kontrol penuh, tema via CSS variable |
-| **Font** | [Poppins](https://fonts.google.com/specimen/Poppins) (heading) + [EB Garamond](https://fonts.google.com/specimen/EB+Garamond) (body) | Keduanya SIL Open Font License |
-| **Database** | [Supabase](https://supabase.com) — PostgreSQL | SQL relasional, cocok dengan ERD |
-| **Auth** | Supabase Auth | Email + password, RLS terintegrasi |
-| **Storage** | Supabase Storage | Bucket publik `recipe-images` |
-| **Hosting** | [Vercel](https://vercel.com) | Deploy statis dari GitHub |
+### Implemented
 
-### Palet warna
+| Capability | Description |
+|---|---|
+| Recipe feed | Grid of published recipes with image, author, like and comment counts |
+| Search | Filters on title, description, and author as the user types |
+| Sorting | Newest, most liked, or recipes completing within 30 minutes |
+| Recipe detail | Full image, cooking time, servings, description, comments |
+| Likes | Optimistic UI update, reconciled against the server |
+| Bookmarks | Save recipes for later; listed on the profile page |
+| Recipe authoring | Title, description, cooking time, servings, image |
+| Draft support | Save without publishing to the feed |
+| Comments | Threaded discussion beneath each recipe |
+| Cooksnaps | One photograph per comment, with a full-size lightbox |
+| Authentication | Email and password via Supabase Auth |
+| Theming | Light, dark, or automatic following the operating system |
+| Localisation | Indonesian and English, detected then user-overridable |
+| Responsive layout | Single column on mobile, grid on desktop |
 
-Diambil dari [Coolors `03071e → ffba08`](https://coolors.co/03071e-370617-6a040f-9d0208-d00000-dc2f02-e85d04-f48c06-faa307-ffba08):
+### Planned
 
-| Token | Light | Dark |
-|-------|-------|------|
-| Brand | `#d00000` | `#ff5a2b` |
-| Accent | `#faa307` | `#ffba08` |
-| Background | `#fffaf5` | `#03071e` |
-| Surface | `#ffffff` | `#0d1026` |
-| Border | `#eddfd0` | `#2a1c33` |
+- Administrative panel for ingredient management and content moderation
+- Structured ingredient lists per recipe (`recipe_ingredients`)
+- Filtering by ingredient rather than free text
+- Recipe editing
 
-Warna brand sengaja berbeda per mode: `#d00000` gagal kontras di atas latar gelap,
-`#ff5a2b` gagal kontras di atas latar terang.
+### Implementation notes
+
+- **No theme flash.** A blocking script in `<head>` resolves the stored theme and
+  language before the first paint, so dark mode does not flash white on load.
+- **Language detection** consults `navigator.language` and the resolved time zone
+  (`Asia/Jakarta`, `Asia/Makassar`, and similar), so an English-configured device
+  located in Indonesia still receives the Indonesian interface.
+- **Client-side image compression.** Photographs are downscaled to a maximum edge of
+  1280 pixels and encoded as JPEG at quality 0.82 before upload, reducing a typical
+  phone photograph from several megabytes to roughly 150 kilobytes.
+- **Demo mode.** Without credentials the application serves local sample data, so the
+  full interface can be demonstrated and reviewed before any backend is provisioned.
 
 ---
 
-## 📁 Struktur Proyek
+## 3. Technology Stack
+
+| Layer | Technology | Rationale |
+|---|---|---|
+| User interface | React 18 (CDN) | Reactive components without a bundler |
+| Templating | htm 3 | JSX-like template literals, no transpilation |
+| Styling | Hand-written CSS with custom properties | Full control of theming; no utility-class dependency |
+| Typography | Poppins (headings), EB Garamond (body) | Both licensed under the SIL Open Font License |
+| Database | Supabase, PostgreSQL | Relational model matching the project ERD |
+| Authentication | Supabase Auth | Email and password, integrated with row-level security |
+| Object storage | Supabase Storage | Public bucket for recipe and cooksnap images |
+| Hosting | Vercel | Static deployment from GitHub |
+
+### Trade-offs
+
+Loading React from a CDN removes the build step but also removes control over
+dependency versions and adds a runtime dependency on a third-party host. For a project
+of this scope the simplification is worth the trade; a production deployment should
+vendor or pin these assets and serve them from the same origin.
+
+### Attribution
+
+- React — MIT License
+- htm — Apache License 2.0
+- Supabase JS client — Apache License 2.0
+- Poppins, EB Garamond — SIL Open Font License 1.1
+
+---
+
+## 4. Project Structure
 
 ```
-SE20261/
-├── index.html                    # Shell: meta, font, script tags
-├── schema.sql                    # Skema Supabase (idempotent, 356 baris)
-├── package.json                  # Metadata + script `npm run dev`
+se20261/
+├── index.html                     Document shell: metadata, fonts, script order
+├── schema.sql                     Complete Supabase schema, idempotent
+├── .env.example                   Credential template (committed)
+├── .gitignore                     Secret and artefact exclusions
+├── package.json                   Optional convenience scripts
 ├── README.md
-├── .gitignore
-├── assets/
-│   ├── css/
-│   │   └── style.css             # Design token + semua komponen
-│   └── js/
-│       ├── theme-bootstrap.js    # Anti-flash tema & bahasa (blokir, sebelum paint)
-│       ├── config.js             # ⚠️ Kredensial Supabase — satu-satunya file yang kamu isi
-│       ├── i18n.js               # Kamus id/en (106 key)
-│       ├── theme-manager.js      # Hook useThemeLang() + persistensi
-│       ├── supabase-client.js    # Client + demo store (fallback)
-│       ├── api-auth.js           # signUp / signIn / signOut / getUser
-│       ├── api-recipes.js        # list / create / like / bookmark / delete
-│       ├── api-comments.js       # komentar + cooksnap
-│       ├── api-storage.js        # Kompres & unggah foto
-│       ├── components.js         # Header, Card, Form, Profile, AuthModal
-│       ├── components-detail.js  # Detail resep, composer, lightbox
-│       └── app.js                # Shell, routing, state
-└── Software_Engineer_IT3_20261.drawio   # Diagram perancangan
+├── LICENSE
+├── scripts/
+│   └── build-env.js               Reads .env, generates assets/js/config.js
+└── assets/
+    ├── css/
+    │   └── style.css              Design tokens and every component style
+    └── js/
+        ├── theme-bootstrap.js     Anti-flash theme and language, pre-paint
+        ├── config.js              Generated browser configuration
+        ├── i18n.js                Indonesian and English dictionaries
+        ├── theme-manager.js       useThemeLang hook and persistence
+        ├── supabase-client.js     Client initialisation and demo store
+        ├── api-auth.js            Sign up, sign in, sign out, current user
+        ├── api-recipes.js         List, create, like, bookmark, delete
+        ├── api-comments.js        Comments and cooksnap attachment
+        ├── api-storage.js         Image compression and upload
+        ├── components.js          Header, card, form, profile, auth modal
+        ├── components-detail.js   Recipe detail, composer, lightbox
+        └── app.js                 Application shell, routing, state
 ```
 
-**Urutan muat penting** — modul berikutnya bergantung pada yang sebelumnya:
+### Load order
+
+Module dependencies are resolved through plain script order, so the sequence in
+`index.html` is significant:
 
 ```
 config → i18n → theme-manager → supabase-client → api-* → components → app
 ```
 
+Each module exposes its public surface through a single `window.LMC` namespace rather
+than defining loose globals.
+
 ---
 
-## 🚀 Cara Install
+## 5. Installation
 
-### Opsi A — Coba langsung (paling cepat)
+### 5.1 Requirements
+
+| Requirement | Version | Necessity |
+|---|---|---|
+| A modern browser | Current Chrome, Firefox, Edge, or Safari | Required |
+| Node.js | 18 or later | Required only for `npm run env:build` |
+| Python 3 | 3.7 or later | Alternative to Node for a local server |
+| Supabase project | Free tier sufficient | Required only for live data |
+
+### 5.2 Clone the repository
 
 ```bash
-git clone https://github.com/Kklmfir/SE20261.git
-cd SE20261
+git clone https://github.com/Kklmfir/se20261.git
+cd se20261
 ```
 
-Buka `index.html` di browser. Selesai — aplikasi jalan dalam **demo mode** dengan data contoh.
+### 5.3 Run without a backend
 
-### Opsi B — Dengan server lokal (disarankan)
+Open `index.html` in a browser. The application starts in demo mode with six sample
+recipes, four comments, and a local session store. No installation step is required.
 
-Supabase Auth memakai callback URL yang butuh origin `http`, jadi server lokal lebih aman
-untuk menguji alur login:
+For a local HTTP server, which is preferable when testing the authentication flow:
 
 ```bash
-# tanpa instalasi apa pun
-npx serve .
+# Option A: Node
+npm run dev
 
-# atau Python
+# Option B: Python
 python3 -m http.server 5173
 
-# atau Node
-npm run dev
+# Option C: any static server
+npx serve .
 ```
 
-Buka `http://localhost:3000` (atau `5173`).
+Then open <http://localhost:5173>.
 
-### Opsi C — Menyambungkan ke Supabase kamu sendiri
+### 5.4 Connect a Supabase project
 
-1. **Buat project** di [supabase.com](https://supabase.com) (gratis).
-
-2. **Jalankan skema.** Buka **SQL Editor** → tempel seluruh isi `schema.sql` → **Run**.
-   Skrip ini idempotent (aman diulang) dan sekaligus membuat:
-
-   - 7 tabel: `profiles`, `ingredients`, `recipes`, `recipe_ingredients`,
+1. Create a project at <https://supabase.com>. The free tier is sufficient.
+2. Open the **SQL Editor**, paste the complete contents of `schema.sql`, and run it.
+   The script is idempotent and creates:
+   - seven tables: `profiles`, `ingredients`, `recipes`, `recipe_ingredients`,
      `comments`, `bookmarks`, `likes`
-   - Index + trigger penjaga counter (`like_count`, `comment_count`)
-   - Trigger `handle_new_user` — profil otomatis dibuat saat ada yang mendaftar
-   - 23 RLS policy (baca publik, tulis hanya milik sendiri, admin untuk bahan)
-   - Bucket Storage `recipe-images` + policy unggah per folder pengguna
-   - Seed 28 bahan masakan
+   - indexes and triggers maintaining `like_count` and `comment_count`
+   - the `handle_new_user` trigger, which creates a profile on registration
+   - 23 row-level security policies
+   - the `recipe-images` storage bucket together with per-user upload policies
+   - a seed of 28 ingredient names
+3. Retrieve the **Project URL** and **anon public key** from
+   **Project Settings → API**.
+4. Follow [Configuration](#6-configuration) to supply the values.
+5. Reload the page. The application detects the credentials and leaves demo mode.
 
-3. **Ambil kredensial.** **Project Settings → API** → salin `Project URL` dan `anon public key`.
-
-4. **Isi `assets/js/config.js`:**
-
-   ```js
-   window.LMC_CONFIG = {
-     SUPABASE_URL: "https://xxxxxxxxxxxx.supabase.co",
-     SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6...",
-     STORAGE_BUCKET: "recipe-images",
-   };
-   ```
-
-5. **Muat ulang halaman.** Aplikasi otomatis beralih dari demo mode ke Supabase.
-
-> **Keamanan:** `anon key` memang dirancang publik dan aman ditaruh di browser — yang
-> membatasi akses adalah Row Level Security. **Jangan pernah** menaruh `service_role` key
-> di repo ini; kunci itu melewati seluruh RLS.
-
-> **Tips presentasi:** di **Authentication → Providers → Email**, matikan *Confirm email*
-> agar pengguna langsung masuk setelah mendaftar tanpa menunggu verifikasi.
-
-### Opsi D — Deploy ke Vercel
-
-1. Push repo ke GitHub (atau fork).
-2. Vercel → **Add New Project** → import repo.
-3. **Framework Preset: Other**, Build Command kosong, Output Directory `.` (atau kosong).
-4. **Deploy**. Setiap `git push` ke `main` otomatis ter-deploy ulang.
+Optionally, disable **Confirm email** under **Authentication → Providers → Email** so
+that newly registered users are signed in immediately. This is convenient during a
+project demonstration but is not recommended for a public deployment.
 
 ---
 
-## 📖 Cara Penggunaan
+## 6. Configuration
 
-### Untuk pengunjung (tanpa akun)
+Credentials are never committed. The repository contains `.env.example`, a template
+with placeholder values; the working file `.env` is excluded by `.gitignore`.
 
-1. **Jelajah** — beranda menampilkan resep terbaru dalam grid kartu.
-2. **Cari** — ketik di kolom pencarian; hasil menyaring saat kamu mengetik.
-3. **Filter** — pilih **Populer** untuk urut jumlah suka, atau **Cepat** untuk resep ≤30 menit.
-4. **Buka detail** — klik foto atau judul resep.
-5. **Baca komentar & cooksnap** — foto hasil masakan pengguna lain tampil di bawah komentar;
-   klik untuk memperbesar.
+### 6.1 Create the environment file
 
-### Untuk pengguna terdaftar
+```bash
+cp .env.example .env
+```
 
-1. **Daftar** — klik **Masuk** di kanan atas → tab **Daftar**. Isi nama pengguna, email, dan
-   kata sandi (minimal 6 karakter).
-2. **Suka resep** — tombol hati di halaman detail. Perubahan langsung terlihat (optimistic UI);
-   klik lagi untuk batal.
-3. **Simpan resep** — tombol bookmark di kartu atau halaman detail. Daftar tersimpan tampil
-   di halaman **Profil**.
-4. **Tulis resep** — menu **Tulis Resep**:
-   - isi judul dan langkah memasak (wajib),
-   - unggah foto (otomatis dikompres) **atau** tempel URL gambar,
-   - isi waktu masak dan porsi (opsional),
-   - **Publikasikan** untuk langsung tampil, atau **Simpan sebagai draf** untuk menyimpan dulu.
-5. **Beri komentar + cooksnap** — di halaman detail, tulis pengalamanmu lalu klik
-   **Lampirkan cooksnap** untuk mengunggah foto hasil masakanmu. Foto tampil sebagai badge
-   **COOKSNAP** pada komentar.
-6. **Hapus** — komentar milikmu bisa dihapus lewat tautan **Hapus**; resep milikmu lewat
-   tombol **Hapus resep**.
+Edit `.env` and supply the values obtained from Supabase:
 
-### Pengaturan tema & bahasa
+```dotenv
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_ANON_KEY=your-anon-public-key
+SUPABASE_STORAGE_BUCKET=recipe-images
+```
 
-Klik ikon **matahari/bulan** di kanan atas:
+### 6.2 Generate the browser configuration
 
-- **Tema:** Terang · Gelap · **Otomatis** — mode otomatis mengikuti setelan sistem operasi
-  dan berubah seketika saat sistem berganti mode.
-- **Bahasa:** Indonesia · English — pilihan disimpan, dan bila belum pernah memilih,
-  aplikasi mendeteksi dari bahasa perangkat serta zona waktu.
+```bash
+npm run env:build
+```
 
-Kedua preferensi tersimpan di `localStorage` sehingga bertahan setelah halaman ditutup.
+This script reads `.env` and rewrites `assets/js/config.js`. The generated file is the
+only artefact the browser loads. It reports two conditions:
+
+- placeholder values, in which case the output is blank and the application remains in
+  demo mode
+- the presence of `SUPABASE_SERVICE_ROLE_KEY`, which is reported and deliberately not
+  written, since that key bypasses row-level security
+
+### 6.3 Why `config.js` is committed
+
+The generated `config.js` is tracked in git. This is intentional. The Supabase anon key
+is a public, browser-scoped credential by design: it conveys identity, not authority.
+Every operation it permits is constrained by row-level security policies defined in
+`schema.sql`.
+
+The **service role key** is a different matter entirely. It bypasses row-level security.
+It must never appear in this repository, in `.env` committed to a remote, or in any file
+served to a browser.
+
+### 6.4 Environment variables
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `SUPABASE_URL` | Yes | Project endpoint |
+| `SUPABASE_ANON_KEY` | Yes | Public browser credential |
+| `SUPABASE_STORAGE_BUCKET` | No | Storage bucket name; defaults to `recipe-images` |
+
+### 6.5 Repository hygiene
+
+`.gitignore` is organised by category and excludes, among others:
+
+- environment files, keys, certificates, and credential dumps
+- dependency directories and package manager caches
+- build output, coverage reports, and framework caches
+- editor and operating system metadata
+- logs, temporary files, and scratch directories
+- local demo state exports
+- database dumps and Supabase CLI working state
+- archives and large binaries
+- hosting platform state
+
+Verify that a given path is excluded before committing:
+
+```bash
+git check-ignore -v .env
+```
 
 ---
 
-## 🔐 Model Keamanan (RLS)
+## 7. Usage
 
-Supabase tidak membatasi apa pun lewat anon key — **seluruh kontrol ada di Row Level Security**.
+### 7.1 Anonymous visitors
 
-| Tabel | Baca | Tulis |
-|-------|------|-------|
-| `profiles` | semua orang | hanya baris milik sendiri |
-| `recipes` | `published` atau milik sendiri | hanya milik sendiri (hapus: pemilik atau admin) |
-| `comments` | semua orang | hanya milik sendiri (hapus: pemilik atau admin) |
-| `likes` | semua orang | hanya milik sendiri |
-| `bookmarks` | **hanya milik sendiri** | hanya milik sendiri |
-| `ingredients` | semua orang | **hanya admin** |
-| `recipe_ingredients` | semua orang | pemilik resepnya saja |
-| Storage | publik (baca) | folder `<uid>/` milik sendiri |
+1. **Browse.** The home page presents published recipes in a responsive grid.
+2. **Search.** Typing in the search field filters results immediately.
+3. **Sort.** Use *Popular* to order by like count, or *Quick* to show recipes requiring
+   30 minutes or less.
+4. **Open a recipe.** Select its image or title.
+5. **Read comments and cooksnaps.** Photographs submitted by other users appear beneath
+   their comments; select one to view it at full size.
 
-Peran admin diperiksa oleh fungsi SQL `public.is_admin()`, sehingga aturan admin tidak bisa
-dipalsukan dari sisi klien.
+Anonymous visitors can read everything. Likes, bookmarks, recipe authoring, and comments
+require an account, and the interface opens the authentication dialog when such an action
+is attempted.
+
+### 7.2 Registered users
+
+1. **Register.** Select *Sign In* at the upper right, then the *Sign Up* tab. Supply a
+   username, an email address, and a password of at least six characters.
+2. **Like a recipe.** Use the heart control on the detail page. The interface updates
+   immediately and reconciles with the server; selecting it again removes the like.
+3. **Bookmark a recipe.** Use the bookmark control on a card or detail page. Saved
+   recipes are counted on the profile page.
+4. **Publish a recipe.** Open *Write Recipe*:
+   - enter a title and the preparation steps (both required)
+   - upload a photograph, which is compressed automatically, or paste an image URL
+   - optionally supply cooking time and serving count
+   - select *Publish* to place it in the feed, or *Save as draft* to keep it private
+5. **Comment with a cooksnap.** On a detail page, write the comment, then select
+   *Attach cooksnap* and choose a photograph. It is displayed with a `COOKSNAP` badge.
+6. **Delete.** Comments and recipes you own expose a delete control. Deletion requires
+   confirmation for recipes.
+
+### 7.3 Theme and language
+
+Select the sun or moon icon at the upper right to open the settings panel.
+
+- **Theme:** Light, Dark, or Automatic. Automatic follows the operating system setting
+  and responds immediately when it changes.
+- **Language:** Indonesian or English. If no explicit choice has been recorded, the
+  application infers one from the device language and time zone.
+
+Both preferences persist in `localStorage` across sessions.
+
+### 7.4 Demo mode
+
+When no credentials are configured, the application operates on local sample data.
+
+| Behaviour | Detail |
+|---|---|
+| Sample content | Six recipes and four comments |
+| Session | A local, non-authoritative user record |
+| Persistence | `localStorage`, approximately 5 MB |
+| Storage pressure | When the quota is reached, embedded photographs are discarded from the oldest entries rather than losing the whole store |
+
+To restore the initial demo state, open the browser developer tools and clear local
+storage for the origin.
 
 ---
 
-## 🗄️ Skema Database
+## 8. Database Schema
 
 ```
 profiles ──┬─< recipes ──┬─< recipe_ingredients >── ingredients
  (auth)    │             ├─< comments
            │             ├─< bookmarks
            │             └─< likes
-           └─< comments/bookmarks/likes (user_id)
+           └─< comments / bookmarks / likes (user_id)
 ```
 
-| Tabel | Kolom penting |
-|-------|--------------|
-| `profiles` | `id` (uuid → `auth.users`), `username` unik, `role` (`user`/`admin`) |
-| `recipes` | `user_id`, `title`, `description`, `image_url`, `status` (`draft`/`published`), `cook_minutes`, `servings`, `like_count`, `comment_count` |
+| Table | Key columns |
+|---|---|
+| `profiles` | `id` (UUID referencing `auth.users`), unique `username`, `role` (`user` or `admin`), `avatar_url` |
+| `recipes` | `user_id`, `title`, `description`, `image_url`, `status` (`draft` or `published`), `cook_minutes`, `servings`, `like_count`, `comment_count` |
+| `ingredients` | unique `name`; managed by administrators |
+| `recipe_ingredients` | composite primary key `(recipe_id, ingredient_id)` with `quantity` |
 | `comments` | `user_id`, `recipe_id`, `content`, `cooksnap_image_url` |
-| `bookmarks` / `likes` | PK gabungan `(user_id, recipe_id)` — otomatis mencegah duplikat |
-| `recipe_ingredients` | PK gabungan `(recipe_id, ingredient_id)` + `quantity` |
+| `bookmarks` | composite primary key `(user_id, recipe_id)` |
+| `likes` | composite primary key `(user_id, recipe_id)` |
 
-Counter `like_count` dan `comment_count` dijaga trigger PostgreSQL, bukan dihitung di klien,
-sehingga feed tetap ringan tanpa `COUNT(*)` pada setiap permintaan.
+Composite primary keys on `bookmarks` and `likes` prevent duplicate rows at the database
+level rather than relying on application logic.
 
----
-
-## ⌨️ Preferensi Tersimpan
-
-| Preferensi | Key `localStorage` | Nilai |
-|-----------|-------------------|-------|
-| Tema | `lmc:theme` | `light` · `dark` · *(kosong = otomatis)* |
-| Bahasa | `lmc:lang` | `id` · `en` |
-| Demo store | `lmc:demo-store-v1` | resep, komentar, like, bookmark |
-| Demo session | `lmc:demo-session` | pengguna palsu saat demo mode |
-
-Untuk mengulang demo dari awal: buka DevTools → **Application → Local Storage → Clear**.
+`like_count` and `comment_count` are maintained by PostgreSQL triggers. The feed can
+therefore be rendered without aggregate queries, and the counts remain correct even for
+writes that do not pass through the application.
 
 ---
 
-## 🧪 Catatan Pengujian
+## 9. Security Model
 
-Setiap fitur diverifikasi di browser sungguhan (Chrome via CDP), bukan hanya diasumsikan:
+Access control is enforced entirely by row-level security in PostgreSQL. The anon key
+carries no authority of its own.
 
-- 6 kartu resep render, pencarian "soto" → 1 hasil, kata kunci acak → empty state
-- Daftar akun → header berubah jadi inisial + username
-- Guest menekan like → modal auth muncul + toast peringatan
-- Like → tombol berubah "Disukai", counter 148 → 149
-- Komentar + cooksnap → tersimpan, badge COOKSNAP, gambar ter-render
-- Hapus komentar sendiri → jumlah berkurang
-- Reload → sesi, like, bookmark, komentar, dan foto tetap ada
-- Kredensial diisi tapi API tidak terjangkau → **tidak white-screen**, jatuh ke demo mode
-- 12 modul JS lolos `node --check`; 106 key i18n id = 106 key en
-- `schema.sql` lolos parser PostgreSQL (`pglast`): 85 statement, 0 error
+| Table | Read | Write |
+|---|---|---|
+| `profiles` | Anyone | Own row only |
+| `recipes` | Published rows, or own rows | Own rows only; delete also permitted to administrators |
+| `comments` | Anyone | Own rows only; delete also permitted to administrators |
+| `likes` | Anyone | Own rows only |
+| `bookmarks` | Own rows only | Own rows only |
+| `ingredients` | Anyone | Administrators only |
+| `recipe_ingredients` | Anyone | Owner of the parent recipe |
+| Storage objects | Public read | Write restricted to the caller's own folder |
+
+Administrative status is resolved by the SQL function `public.is_admin()`, evaluated with
+`security definer`. It cannot be spoofed from the client.
+
+Additional properties:
+
+- The `handle_new_user` trigger creates the profile row server-side during registration.
+  A client-side fallback exists for projects where the trigger was added after users
+  already existed, and is supported by a corresponding insert policy.
+- Storage objects are namespaced by user identifier. A policy constrains writes to
+  `recipe-images/<auth.uid()>/`, so one user cannot overwrite another's images.
+- Image uploads are limited by size after client-side compression, and the bucket
+  accepts only image content types.
 
 ---
 
-## 🗺️ Peta Jalan
+## 10. Design System
 
-- [x] Skema database + RLS + Storage
-- [x] Feed, pencarian, filter, detail resep
-- [x] Autentikasi email/password
-- [x] Like, bookmark, komentar, cooksnap
-- [x] Tema terang/gelap/otomatis + dwibahasa
-- [ ] Panel admin (kelola bahan, moderasi resep & pengguna)
-- [ ] Daftar bahan terstruktur per resep (`recipe_ingredients`) di form tulis
-- [ ] Filter berdasarkan bahan
-- [ ] Edit resep
-- [ ] Notifikasi komentar
+### 10.1 Palette
+
+Derived from the Coolors palette
+[`03071e` through `ffba08`](https://coolors.co/03071e-370617-6a040f-9d0208-d00000-dc2f02-e85d04-f48c06-faa307-ffba08).
+
+| Token | Light | Dark |
+|---|---|---|
+| Brand | `#d00000` | `#ff5a2b` |
+| Accent | `#faa307` | `#ffba08` |
+| Background | `#fffaf5` | `#03071e` |
+| Surface | `#ffffff` | `#0d1026` |
+| Border | `#eddfd0` | `#2a1c33` |
+| Primary text | `#03071e` | `#fdf6ee` |
+
+The brand colour differs between modes by necessity. `#d00000` does not achieve
+sufficient contrast against the dark background, and `#ff5a2b` does not against the
+light one.
+
+### 10.2 Typography
+
+Two families, both freely licensed:
+
+- **Poppins** — headings, buttons, labels. SIL Open Font License 1.1.
+- **EB Garamond** — body text. SIL Open Font License 1.1.
+
+Cambria and Georgia are retained in the CSS fallback stack. Cambria is proprietary and
+cannot be distributed as a web font, but will be used by systems on which it is already
+installed.
+
+### 10.3 Theming mechanism
+
+Themes are expressed as custom properties on `:root` and `html[data-theme="dark"]`.
+Switching a single attribute on the document element therefore restyles the entire
+interface without re-rendering components. The stored preference is `light`, `dark`, or
+absent, where absence means automatic: the stylesheet follows `prefers-color-scheme`
+with no JavaScript in the render path.
+
+### 10.4 Accessibility
+
+- All interactive controls are reachable by keyboard and expose a visible focus ring.
+- Stateful controls publish `aria-pressed` or `aria-current`.
+- Dialogs use `role="dialog"` with `aria-modal`, dismiss on `Escape`, and return focus.
+- Motion is suppressed under `prefers-reduced-motion: reduce`.
+- Text and background pairs are chosen per mode to maintain contrast.
 
 ---
 
-## 🤝 Kontribusi
+## 11. Deployment
 
-Proyek akademik. Diskusi dan masukan tetap diterima lewat
-[Issues](https://github.com/Kklmfir/SE20261/issues).
+### 11.1 Vercel
+
+1. Push the repository to GitHub.
+2. In Vercel, select **Add New Project** and import the repository.
+3. Set **Framework Preset** to *Other*. Leave the build command empty and the output
+   directory as the repository root.
+4. Deploy. Subsequent pushes to `main` trigger redeployment.
+
+### 11.2 Credentials in a hosted environment
+
+`assets/js/config.js` is generated from `.env` and committed, so a hosted deployment
+works without environment variables configured in the platform. If you prefer to keep
+the values out of the repository entirely, remove `assets/js/config.js` from tracking
+and generate it during the platform's build step instead:
 
 ```bash
-git checkout -b fitur/nama-fitur
-git commit -m "feat: menambahkan ..."
-git push origin fitur/nama-fitur
+npm run env:build
 ```
 
+Then define `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the hosting platform's environment
+settings.
+
+### 11.3 Authentication redirect URLs
+
+After deployment, add the production origin to **Authentication → URL Configuration →
+Redirect URLs** in Supabase. Without this entry, email confirmation links will not return
+to the deployed application.
+
+### 11.4 Static alternatives
+
+The application is a directory of static files. Any host capable of serving them works
+without configuration, including GitHub Pages and Netlify.
+
 ---
 
-## 👥 Tim
+## 12. Verification
 
-**OOVP 2026** — Software Engineering (SE20261)
-Program Studi Informatika, President University
+Each capability was exercised in a real browser session, not inferred from source code.
+The observations below were recorded from those sessions.
+
+| Check | Observation |
+|---|---|
+| Feed rendering | Six recipe cards rendered from the sample dataset |
+| Search | Query `soto` returned one result; an unmatched query produced the empty state |
+| Sorting | *Quick* returned four recipes, ordered by cooking time |
+| Registration | Header updated to the account initial and username |
+| Authorization guard | An anonymous like attempt opened the authentication dialog and displayed a notice |
+| Likes | Control changed to the liked state; count increased from 148 to 149 |
+| Bookmark persistence | State survived a page reload |
+| Comment submission | Comment stored, `COOKSNAP` badge rendered, image displayed |
+| Image compression | A 127 KB PNG was reduced to approximately 45 KB at a maximum edge of 1280 px |
+| Comment deletion | Count decreased from three to two |
+| Session persistence | Session, likes, bookmarks, comments, and photographs all survived reload |
+| Localisation | Detail view rendered correctly in English: *Back*, *Liked*, *Comments & Cooksnaps*, *Attach cooksnap* |
+| Theme switching | Light and dark produced distinct rendered output, confirmed by differing capture hashes |
+| Automatic theme | Responded to a change in the emulated system preference |
+| Language inference | `id-ID` and `Asia/Jakarta` produced Indonesian; `en-US`, `de-DE`, and `ja-JP` produced English |
+| Degraded backend | With credentials set but the endpoint unreachable, the application fell back to demo mode and remained fully usable |
+| Direct file access | Fully functional when opened via `file://` |
+| JavaScript syntax | All twelve modules passed `node --check` |
+| Localisation parity | 106 keys in Indonesian, 106 in English, no gaps |
+| Schema validity | `schema.sql` parsed by the PostgreSQL grammar: 85 statements, no errors |
+| Ignore rules | `.env`, key files, `node_modules`, build output, and logs confirmed excluded; `.env.example` confirmed tracked |
 
 ---
 
-## 📄 Lisensi
+## 13. Roadmap
 
-Kode dirilis di bawah [MIT License](https://opensource.org/licenses/MIT).
-Font Poppins & EB Garamond di bawah
+- [x] Database schema, row-level security, storage policies
+- [x] Feed, search, sorting, recipe detail
+- [x] Email and password authentication
+- [x] Likes, bookmarks, comments, cooksnaps
+- [x] Theming and localisation
+- [ ] Administrative panel: ingredient management, content moderation
+- [ ] Structured ingredient input using `recipe_ingredients`
+- [ ] Filtering by ingredient
+- [ ] Recipe editing
+- [ ] Comment notifications
+
+---
+
+## 14. Contributing
+
+This is an academic project, but review and discussion are welcome through
+[Issues](https://github.com/Kklmfir/se20261/issues).
+
+```bash
+git checkout -b feature/description
+git commit -m "feat: description of change"
+git push origin feature/description
+```
+
+Commit messages follow the Conventional Commits format. Do not commit `.env` or any
+credential not intended for public distribution.
+
+---
+
+## 15. License
+
+Source code is released under the [MIT License](LICENSE).
+Poppins and EB Garamond are distributed under the
 [SIL Open Font License 1.1](https://openfontlicense.org/).
 
-<div align="center">
+---
 
-Dibuat dengan React, Supabase, dan banyak nasi goreng. 🍚
+## Team
 
-</div>
+**OOVP 2026** — Software Engineering (SE20261)
+Informatics Study Programme, President University

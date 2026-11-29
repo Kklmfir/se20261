@@ -1,22 +1,217 @@
-# OS
-.DS_Store
-Thumbs.db
-desktop.ini
+# ============================================================================
+#  Let Me Cook — .gitignore
+#  Written for this project's stack: static front end with no bundler,
+#  Supabase as the backend. Grouped so the reason for each rule is clear.
+# ============================================================================
 
-# Editors
-.vscode/
-.idea/
-*.swp
-
-# Node (not required — the app has no build step, kept for optional tooling)
-node_modules/
-npm-debug.log*
-
-# Local env / secrets (real credentials go in assets/js/config.js, which IS committed
-# because the anon key is meant to be public — RLS protects the data)
+# ---------------------------------------------------------------------------
+# 1. Secrets and environment
+#    Real credentials never leave the machine. `.env.example` is the
+#    committed template; `.env` is the working copy.
+# ---------------------------------------------------------------------------
 .env
-.env.local
+.env.*
+!.env.example
+*.env
+.envrc
 
-# Preview / scratch
-.preview/
+# Keys, certificates, credential dumps
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+.secrets
+secrets.*
+credentials.json
+service-account*.json
+*gcp-key*.json
+
+# Local config overrides that may hold tokens
+config.local.js
+*.local.js
+
+# ---------------------------------------------------------------------------
+# 2. Dependencies
+#    Present only when optional tooling is installed. The application
+#    itself loads React and htm from a CDN and needs no node_modules.
+# ---------------------------------------------------------------------------
+node_modules/
+jspm_packages/
+bower_components/
+.pnp
+.pnp.*
+vendor/
+
+# Package manager logs and state
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.npm/
+.yarn/cache/
+.yarn/unplugged/
+.yarn/build-state.yml
+.yarn/install-state.gz
+.pnpm-store/
+
+# ---------------------------------------------------------------------------
+# 3. Build output and caches
+#    No build step exists today, but tooling may create these.
+# ---------------------------------------------------------------------------
+dist/
+build/
+out/
+.output/
+.cache/
+.parcel-cache/
+.next/
+.nuxt/
+.svelte-kit/
+.turbo/
+.vercel/
+.netlify/
+.aws-sam/
+*.tsbuildinfo
+
+# ---------------------------------------------------------------------------
+# 4. Test, coverage, and reports
+# ---------------------------------------------------------------------------
+coverage/
+.nyc_output/
+*.lcov
+test-results/
+playwright-report/
+junit.xml
+
+# ---------------------------------------------------------------------------
+# 5. Editors and IDEs
+# ---------------------------------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.iml
+*.ipr
+*.iws
+*.suo
+*.user
+*.userosscache
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# ---------------------------------------------------------------------------
+# 6. Operating system artifacts
+# ---------------------------------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Icon?
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ---------------------------------------------------------------------------
+# 7. Logs and crash dumps
+# ---------------------------------------------------------------------------
+*.log
+logs/
+*.pid
+*.seed
+*.pid.lock
+*.stackdump
+core
+core.*
+
+# ---------------------------------------------------------------------------
+# 8. Temporary files, previews, scratch work
+# ---------------------------------------------------------------------------
+tmp/
+temp/
 *.tmp
+*.temp
+*.bak
+*.backup
+*.orig
+*.rej
+.preview/
+/scratch/
+
+# ---------------------------------------------------------------------------
+# 9. Local data and demo state
+#    The app keeps demo recipes and the demo session in localStorage.
+#    Exported copies stay out of git.
+# ---------------------------------------------------------------------------
+*.local.json
+demo-store*.json
+demo-session*.json
+lmc-*.json
+
+# ---------------------------------------------------------------------------
+# 10. Database dumps and Supabase CLI working state
+#     `schema.sql` is the source of truth and IS committed.
+#     Generated dumps and the CLI's local stack are not.
+# ---------------------------------------------------------------------------
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+supabase/.temp/
+supabase/.branches/
+supabase/migrations/*.down.sql
+
+# ---------------------------------------------------------------------------
+# 11. Legacy tool caches
+# ---------------------------------------------------------------------------
+.gradle/
+.grunt/
+.sass-cache/
+.eslintcache
+.stylelintcache
+.history/
+
+# ---------------------------------------------------------------------------
+# 12. Archives and large binaries
+#     Diagrams (.drawio) are text-based and ARE tracked.
+# ---------------------------------------------------------------------------
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+*.iso
+*.dmg
+*.exe
+*.msi
+*.apk
+*.ipa
+
+# ---------------------------------------------------------------------------
+# 13. Hosting platform state
+# ---------------------------------------------------------------------------
+.vercel
+.now
+.netlify
+
+# ---------------------------------------------------------------------------
+# 14. Allow-list
+#     Files that could match a rule above but are part of the project.
+# ---------------------------------------------------------------------------
+!.env.example
+!.gitignore
+!README.md
+!LICENSE
+!schema.sql
+!assets/js/config.js

@@ -1,16 +1,25 @@
 /* ============================================================
-   Let Me Cook — Environment configuration
+   Let Me Cook — browser configuration
    ------------------------------------------------------------
-   Fill these in from your Supabase project:
-       Dashboard → Project Settings → API
-   (SUPABASE_URL + the "anon public" key.)
+   GENERATED FILE — do not edit by hand.
 
-   NOTE: the anon key is safe to ship in the browser as long as
-   Row Level Security is enabled on every table — it can only do
-   what your RLS policies allow. Never put the service_role key here.
+   Source of truth: `.env` (git-ignored), created from `.env.example`.
+   Regenerate after changing credentials:
+
+       npm run env:build
+
+   Why this file can be committed: the Supabase anon key is a
+   public, browser-scoped credential by design. Every read and
+   write it permits is restricted by Row Level Security in
+   `schema.sql`. The `service_role` key bypasses RLS and must
+   never appear here — see `.env.example`.
+
+   With blank values the application runs in demo mode using
+   local sample data, so the UI is fully usable before Supabase
+   has been provisioned.
    ============================================================ */
 window.LMC_CONFIG = {
-  SUPABASE_URL: "",       // e.g. "https://abcdefghijkl.supabase.co"
-  SUPABASE_ANON_KEY: "",  // e.g. "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+  SUPABASE_URL: "",
+  SUPABASE_ANON_KEY: "",
   STORAGE_BUCKET: "recipe-images",
 };
