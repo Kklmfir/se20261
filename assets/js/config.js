@@ -8,15 +8,18 @@
 
        npm run env:build
 
-   Why this file can be committed: the Supabase anon key is a
-   public, browser-scoped credential by design. Every read and
-   write it permits is restricted by Row Level Security in
-   `schema.sql`. The `service_role` key bypasses RLS and must
-   never appear here — see `.env.example`.
+   Why this file can be committed: the Supabase browser key is a
+   public credential by design, whether it is a `sb_publishable_`
+   key or the legacy `anon` JWT. Every read and write it permits
+   is restricted by Row Level Security as defined in `schema.sql`.
 
-   With blank values the application runs in demo mode using
-   local sample data, so the UI is fully usable before Supabase
-   has been provisioned.
+   Secret credentials — `sb_secret_` keys and the legacy
+   `service_role` JWT — bypass row-level security entirely and
+   must never appear in this file or anywhere a browser can read.
+
+   With blank values the application runs in demo mode using local
+   sample data, so the UI is fully usable before Supabase has been
+   provisioned.
    ============================================================ */
 window.LMC_CONFIG = {
   SUPABASE_URL: "",

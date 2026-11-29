@@ -139,7 +139,8 @@ se20261/
 ├── .env.example                   Credential template (committed)
 ├── .gitignore                     Secret and artefact exclusions
 ├── package.json                   Optional convenience scripts
-├── README.md
+├── README.md                      Project documentation
+├── CONFIGURATION.md               Step-by-step .env walkthrough
 ├── LICENSE
 ├── scripts/
 │   └── build-env.js               Reads .env, generates assets/js/config.js
@@ -241,54 +242,77 @@ project demonstration but is not recommended for a public deployment.
 Credentials are never committed. The repository contains `.env.example`, a template
 with placeholder values; the working file `.env` is excluded by `.gitignore`.
 
+A detailed walkthrough, including where to find each value in the Supabase dashboard
+and what format it must have, is in [CONFIGURATION.md](CONFIGURATION.md). The summary
+below covers the essentials.
+
 ### 6.1 Create the environment file
 
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env` and supply the values obtained from Supabase:
+### 6.2 Required values
+
+Only two values are required. Edit `.env` and supply them:
 
 ```dotenv
 SUPABASE_URL=https://your-project-ref.supabase.co
-SUPABASE_ANON_KEY=your-anon-public-key
-SUPABASE_STORAGE_BUCKET=recipe-images
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_your-publishable-key
 ```
 
-### 6.2 Generate the browser configuration
+| Variable | Where to obtain it | Format |
+|---|---|---|
+| `SUPABASE_URL` | Settings → Data API | `https://<project-ref>.supabase.co` |
+| `SUPABASE_PUBLISHABLE_KEY` | Settings → API Keys | `sb_publishable_<random>_<checksum>` |
+
+Supabase is retiring the legacy `anon` and `service_role` keys in early 2027. The
+publishable key is the current replacement for `anon` and carries the same low
+privileges. If no publishable key is available, the legacy JWT may be supplied as
+`SUPABASE_ANON_KEY` instead; fill exactly one of the two lines.
+
+### 6.3 Optional value
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SUPABASE_STORAGE_BUCKET` | `recipe-images` | Bucket created by `schema.sql` |
+
+### 6.4 Generate the browser configuration
 
 ```bash
 npm run env:build
 ```
 
-This script reads `.env` and rewrites `assets/js/config.js`. The generated file is the
-only artefact the browser loads. It reports two conditions:
+This reads `.env` and rewrites `assets/js/config.js`. It reports the resulting mode,
+`supabase` or `demo`, and repairs common input mistakes such as a dashboard URL, a
+`/rest/v1` suffix, a trailing slash, or a missing scheme.
 
-- placeholder values, in which case the output is blank and the application remains in
-  demo mode
-- the presence of `SUPABASE_SERVICE_ROLE_KEY`, which is reported and deliberately not
-  written, since that key bypasses row-level security
+### 6.5 Guards against leaking a secret key
 
-### 6.3 Why `config.js` is committed
+The generator refuses to emit secret credentials:
 
-The generated `config.js` is tracked in git. This is intentional. The Supabase anon key
-is a public, browser-scoped credential by design: it conveys identity, not authority.
-Every operation it permits is constrained by row-level security policies defined in
-`schema.sql`.
+- A `sb_secret_` key supplied as the browser key is rejected.
+- A legacy JWT whose payload declares `"role": "service_role"` is rejected. The payload
+  is decoded to detect this, since the claim is base64-encoded rather than literal.
+- A secret key stored under `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEY` is
+  reported and never copied.
 
-The **service role key** is a different matter entirely. It bypasses row-level security.
-It must never appear in this repository, in `.env` committed to a remote, or in any file
-served to a browser.
+A rejected key produces a blank configuration, an explanatory error, and exit code `1`,
+so the application falls back to demo mode rather than shipping a credential that
+bypasses row-level security.
 
-### 6.4 Environment variables
+### 6.6 Why `config.js` is committed
 
-| Variable | Required | Purpose |
-|---|---|---|
-| `SUPABASE_URL` | Yes | Project endpoint |
-| `SUPABASE_ANON_KEY` | Yes | Public browser credential |
-| `SUPABASE_STORAGE_BUCKET` | No | Storage bucket name; defaults to `recipe-images` |
+The generated `config.js` is tracked in git. This is intentional. The Supabase browser
+key is a public credential by design, whether it is a publishable key or the legacy
+`anon` JWT: it conveys identity, not authority. Every operation it permits is
+constrained by the row-level security policies defined in `schema.sql`.
 
-### 6.5 Repository hygiene
+Secret credentials are a different matter. They bypass row-level security. They must
+never appear in this repository, in a committed `.env`, or in any file served to a
+browser.
+
+### 6.7 Repository hygiene
 
 `.gitignore` is organised by category and excludes, among others:
 
@@ -501,8 +525,8 @@ and generate it during the platform's build step instead:
 npm run env:build
 ```
 
-Then define `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the hosting platform's environment
-settings.
+Then define `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the hosting platform's
+environment settings.
 
 ### 11.3 Authentication redirect URLs
 
@@ -541,6 +565,7 @@ The observations below were recorded from those sessions.
 | Language inference | `id-ID` and `Asia/Jakarta` produced Indonesian; `en-US`, `de-DE`, and `ja-JP` produced English |
 | Degraded backend | With credentials set but the endpoint unreachable, the application fell back to demo mode and remained fully usable |
 | Direct file access | Fully functional when opened via `file://` |
+| Configuration generator | Twelve cases exercised: placeholder, valid publishable key, legacy anon JWT, `sb_secret_` rejection, `service_role` rejection, service role in its own variable, malformed key, missing URL, dashboard URL repair, API-path repair, missing scheme repair, and precedence when both keys are set. All twelve produced the expected mode and exit code. |
 | JavaScript syntax | All twelve modules passed `node --check` |
 | Localisation parity | 106 keys in Indonesian, 106 in English, no gaps |
 | Schema validity | `schema.sql` parsed by the PostgreSQL grammar: 85 statements, no errors |
