@@ -189,20 +189,10 @@
       ];
 
       return html`<div>
-        <section className="hero">
-          <span className="hero__eyebrow">${t("hero.eyebrow")}</span>
-          <h1 className="hero__title">
-            ${t("hero.title.a")} <span className="grad">${t("hero.title.b")}</span>
-          </h1>
-          <p className="hero__subtitle">${t("hero.subtitle")}</p>
-
-          <div className="search-bar">
-            <span className="search-bar__icon"><${Icon} name="search" size=${18} /></span>
-            <input className="search-bar__input" type="search"
-                value=${query} placeholder=${t("search.placeholder")}
-                aria-label=${t("search.placeholder")}
-                onInput=${function (e) { setQuery(e.target.value); }} />
-          </div>
+        <section className="page-intro">
+          <span className="page-intro__eyebrow">${t("hero.eyebrow")}</span>
+          <h1 className="page-intro__title">${t("hero.title.a")} ${t("hero.title.b")}</h1>
+          <p className="page-intro__subtitle">${t("hero.subtitle")}</p>
         </section>
 
         <div className="section-head">
@@ -210,10 +200,10 @@
             <h2 className="section-head__title">${t("feed.title")}</h2>
             <span className="section-head__count">${t("feed.subtitle", { n: visible.length })}</span>
           </div>
-          <div style=${{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+          <div className="section-head__filters">
             ${filters.map(function (f) {
               return html`<button key=${f.id} type="button"
-                  className=${"btn btn--sm " + (sort === f.id ? "btn--outline btn--active" : "btn--ghost")}
+                  className=${"btn" + (sort === f.id ? " btn--active" : "")}
                   aria-pressed=${sort === f.id ? "true" : "false"}
                   onClick=${function () { setSort(f.id); }}>${f.label}</button>`;
             })}
@@ -221,11 +211,10 @@
         </div>
 
         ${loading
-          ? html`<div className="empty-state"><span className="empty-state__emoji">🍲</span>Loading…</div>`
+          ? html`<div className="empty-state"><span className="spinner"></span></div>`
           : visible.length === 0
             ? html`<div className="empty-state">
-                <span className="empty-state__emoji">🔍</span>
-                <strong style=${{ fontFamily: "var(--font-heading)" }}>${t("search.empty.title")}</strong>
+                <strong>${t("search.empty.title")}</strong>
                 <p>${t("search.empty.body")}</p>
               </div>`
             : html`<div className="recipe-grid">
@@ -244,10 +233,9 @@
       var recipe = recipes.find(function (r) { return String(r.id) === String(id); });
       if (!recipe) {
         return html`<div className="empty-state" style=${{ marginTop: "2rem" }}>
-          <span className="empty-state__emoji">🍽️</span>
-          <p>${t("search.empty.title")}</p>
+          <strong>${t("search.empty.title")}</strong>
           <button type="button" className="btn btn--outline btn--sm"
-              style=${{ marginTop: "0.8rem" }}
+              style=${{ marginTop: "1rem" }}
               onClick=${function () { navigate("home"); }}>${t("detail.back")}</button>
         </div>`;
       }
@@ -282,6 +270,11 @@
         activeTab=${route.name === "detail" ? "home" : route.name}
         onNavigate=${navigate}
         onRequestAuth=${function () { setAuthOpen(true); }}
+        query=${query}
+        onSearch=${function (value) {
+          setQuery(value);
+          if (route.name !== "home") setRoute({ name: "home", id: null });
+        }}
         theme=${tl.theme} setTheme=${tl.setTheme}
         lang=${tl.lang} setLang=${tl.setLang}
         effectiveTheme=${tl.effectiveTheme} />

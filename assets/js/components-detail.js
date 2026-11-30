@@ -99,7 +99,7 @@
             onClick=${function () {
               setPreview(null); setFile(null);
               if (inputRef.current) inputRef.current.value = "";
-            }}>✕</button>
+            }}><${Icon} name="close" size=${12} /></button>
       </div>` : null}
 
       <div className="composer__bar">
@@ -260,7 +260,6 @@
         ? html`<div className="empty-state"><span className="spinner"></span></div>`
         : comments.length === 0
           ? html`<div className="empty-state">
-              <span className="empty-state__emoji">💬</span>
               <p>${t("comments.empty")}</p>
             </div>`
           : html`<div className="comment-list">

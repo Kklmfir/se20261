@@ -114,29 +114,37 @@
           <span className="brand__name">${t("brand.name")}</span>
         </button>
 
-        <div className="header-actions">
-          <nav className="nav-tabs" style=${{ display: "flex", gap: "0.25rem" }}>
-            ${tabs.map(function (tab) {
-              var active = props.activeTab === tab.id;
-              return html`<button key=${tab.id} type="button"
-                  className=${"btn btn--ghost" + (active ? " btn--active" : "")}
-                  aria-current=${active ? "page" : "false"}
-                  onClick=${function () { props.onNavigate(tab.id); }}>
-                <span aria-hidden="true" style=${{ display: "flex" }}><${Icon} name=${tab.icon} size=${16} /></span>
-                <span className="label">${tab.label}</span>
-              </button>`;
-            })}
-          </nav>
+        <div className="search-bar">
+          <span className="search-bar__icon"><${Icon} name="search" size=${16} /></span>
+          <input className="search-bar__input" type="search"
+              value=${props.query || ""}
+              placeholder=${t("search.placeholder")}
+              aria-label=${t("search.placeholder")}
+              onInput=${function (e) { props.onSearch(e.target.value); }} />
+        </div>
 
+        <nav className="nav-tabs">
+          ${tabs.map(function (tab) {
+            var active = props.activeTab === tab.id;
+            return html`<button key=${tab.id} type="button"
+                className=${"btn" + (active ? " btn--active" : "")}
+                aria-current=${active ? "page" : "false"}
+                onClick=${function () { props.onNavigate(tab.id); }}>
+              <span aria-hidden="true" style=${{ display: "flex" }}><${Icon} name=${tab.icon} size=${15} /></span>
+              <span className="label">${tab.label}</span>
+            </button>`;
+          })}
+        </nav>
+
+        <div className="header-actions">
           ${user
             ? html`<span className="btn btn--ghost" style=${{ pointerEvents: "none", gap: "0.4rem" }}
                   title=${user.email}>
-                <span className="avatar" aria-hidden="true">${(user.username || "?").charAt(0).toUpperCase()}</span>
+                <span className="avatar" aria-hidden="true">${(user.username || "?").charAt(0)}</span>
                 <span className="label">${user.username}</span>
               </span>`
             : html`<button type="button" className="btn btn--outline btn--sm"
                   onClick=${props.onRequestAuth}>
-                <${Icon} name="user" size=${15} />
                 <span className="label">${t("auth.signin")}</span>
               </button>`}
 
@@ -144,7 +152,7 @@
             <button type="button" className="icon-btn" title=${t("settings.open")} aria-label=${t("settings.open")}
                 aria-expanded=${openSettings ? "true" : "false"}
                 onClick=${function () { setOpenSettings(function (v) { return !v; }); }}>
-              <${Icon} name=${props.effectiveTheme === "dark" ? "moon" : "sun"} size=${17} />
+              <${Icon} name=${props.effectiveTheme === "dark" ? "moon" : "sun"} size=${16} />
             </button>
             <${SettingsPopover} t=${t} theme=${props.theme} setTheme=${props.setTheme}
                 lang=${props.lang} setLang=${props.setLang}
@@ -175,21 +183,21 @@
         </button>
       </div>
       <div className="recipe-card__body">
-        <h3 className="recipe-card__title" style=${{ cursor: "pointer" }}
+        <h3 className="recipe-card__title"
             onClick=${function () { props.onOpen(r.id); }}>${r.title}</h3>
         <p className="recipe-card__desc">${description}</p>
         <div className="recipe-card__meta">
           <span className="recipe-card__author">
-            <span className="avatar" aria-hidden="true">${(r.author || "?").charAt(0).toUpperCase()}</span>
-            <span>${t("card.by", { name: r.author })}</span>
+            <span className="avatar" aria-hidden="true">${(r.author || "?").charAt(0)}</span>
+            <span>${r.author}</span>
           </span>
-          <span style=${{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-            <span className="like-pill" title=${t("comments.count", { n: r.comments || 0 })}>
-              <${Icon} name="comment" size=${13} />
+          <span className="recipe-card__stats">
+            <span className="stat-inline" title=${t("comments.count", { n: r.comments || 0 })}>
+              <${Icon} name="comment" size=${12} />
               ${r.comments || 0}
             </span>
-            <span className="like-pill">
-              <${Icon} name="heart" size=${14} filled=${true} />
+            <span className="stat-inline">
+              <${Icon} name="heart" size=${12} filled=${true} />
               ${r.likes}
             </span>
           </span>
@@ -316,7 +324,7 @@
                 onClick=${function () {
                   setPreview(null); setFile(null);
                   if (inputRef.current) inputRef.current.value = "";
-                }}>✕</button>
+                }}><${Icon} name="close" size=${12} /></button>
           </div>` : null}
         </div>
 
@@ -357,9 +365,13 @@
     var name = user ? user.username : t("profile.guest");
 
     return html`<section className="panel profile-card">
-      <div className="profile-avatar" aria-hidden="true">${(name || "?").charAt(0).toUpperCase()}</div>
-      <h2 className="profile-name">${name}</h2>
-      <p className="profile-email">${user ? user.email : t("profile.email")}</p>
+      <div className="profile-head">
+        <div className="profile-avatar" aria-hidden="true">${(name || "?").charAt(0)}</div>
+        <div>
+          <h2 className="profile-name">${name}</h2>
+          <p className="profile-email">${user ? user.email : t("profile.email")}</p>
+        </div>
+      </div>
 
       <div className="profile-stats">
         <div><span className="stat__value">${props.stats.recipes}</span><span className="stat__label">${t("profile.recipes")}</span></div>
@@ -368,13 +380,13 @@
       </div>
 
       ${user
-        ? html`<button type="button" className="btn btn--outline btn--block"
+        ? html`<button type="button" className="btn btn--outline"
               onClick=${props.onSignOut}>
-            <${Icon} name="logout" size=${15} /> ${t("profile.action.logout")}
+            <${Icon} name="logout" size=${14} /> ${t("profile.action.logout")}
           </button>`
         : html`<div>
             <p className="panel__hint">${t("profile.guest.note")}</p>
-            <button type="button" className="btn btn--primary btn--block"
+            <button type="button" className="btn btn--primary"
                 onClick=${props.onAuth}>
               ${t("profile.action.login")}
             </button>
