@@ -31,6 +31,18 @@
     send: html`<path d="M21 3 10.5 13.5M21 3l-6.5 18-5-8-8-5L21 3Z"></path>`,
     comment: html`<path d="M20 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2Z"></path>`,
     logout: html`<path d="M15 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3M10 8l-4 4 4 4M6 12h9"></path>`,
+    chevronDown: html`<path d="m6 9 6 6 6-6"></path>`,
+    chevronLeft: html`<path d="m15 5-7 7 7 7"></path>`,
+    chevronRight: html`<path d="m9 5 7 7-7 7"></path>`,
+    menu: html`<path d="M4 6h16M4 12h16M4 18h16"></path>`,
+    grid: html`<rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>`,
+    flame: html`<path d="M12 22a6 6 0 0 0 6-6c0-4-3-5-3-9 0 0-3 2-3 5 0-2-2-4-2-4s-2 3-2 6a4 4 0 0 0 4 8Z"></path>`,
+    chart: html`<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path>`,
+    users: html`<circle cx="9" cy="8" r="3"></circle><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5"></path><path d="M17 11a3 3 0 1 0 0-6"></path><path d="M21 19c0-2.4-1.4-4.2-3.5-4.8"></path>`,
+    bell: html`<path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"></path><path d="M10.5 20a2 2 0 0 0 3 0"></path>`,
+    book: html`<path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2V5Z"></path><path d="M8 3v18"></path>`,
+    tag: html`<path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9-9-9Z"></path><circle cx="8" cy="8" r="1.4"></circle>`,
+    utensils: html`<path d="M5 3v7a2 2 0 0 0 4 0V3M7 10v11"></path><path d="M17 3c-1.5 1.5-2 3-2 5s.5 3 2 3 2-1 2-3-.5-3.5-2-5ZM17 11v10"></path>`,
   };
 
   function Icon(props) {
@@ -96,24 +108,102 @@
     </div>`;
   }
 
-  /* ------------------------------------------------------------ Header */
-  function Header(props) {
+  /* ----------------------------------------------------------- Sidebar */
+  /**
+   * Navigation lives here and nowhere else. Items are grouped so the list
+   * stays readable as it grows; a group collapses to a heading when the
+   * sidebar is narrow, and the whole sidebar collapses to icons.
+   */
+  function Sidebar(props) {
     var t = props.t;
-    var [openSettings, setOpenSettings] = useState(false);
-    var user = props.user;
-    var tabs = [
-      { id: "home", label: t("nav.home"), icon: "chef" },
-      { id: "write", label: t("nav.write"), icon: "plus" },
-      { id: "profile", label: t("nav.profile"), icon: "user" },
+    var [collapsed, setCollapsed] = useState(false);
+    var count = props.counts || {};
+
+    var groups = [
+      {
+        label: t("side.group.browse"),
+        items: [
+          { id: "home", label: t("nav.home"), icon: "chef" },
+          { id: "popular", label: t("side.popular"), icon: "flame", count: count.recipes },
+          { id: "categories", label: t("side.categories"), icon: "grid" },
+        ],
+      },
+      {
+        label: t("side.group.mine"),
+        items: [
+          { id: "write", label: t("nav.write"), icon: "plus" },
+          { id: "saved", label: t("side.saved"), icon: "bookmark", count: count.bookmarks },
+          { id: "liked", label: t("side.liked"), icon: "heart", count: count.likes },
+        ],
+      },
+      {
+        label: t("side.group.account"),
+        items: [
+          { id: "profile", label: t("nav.profile"), icon: "user" },
+          { id: "activity", label: t("side.activity"), icon: "bell" },
+        ],
+      },
     ];
 
-    return html`<header className="site-header">
-      <div className="container site-header__inner">
-        <button className="brand" onClick=${function () { props.onNavigate("home"); }} aria-label=${t("brand.name")}>
-          <span className="brand__mark" aria-hidden="true">LC</span>
-          <span className="brand__name">${t("brand.name")}</span>
+    return html`<aside className="sidebar" data-mobile-open=${props.mobileOpen ? "true" : "false"}
+        aria-label=${t("nav.home")}>
+      <div className="sidebar__head">
+        <button className="sidebar__brand" onClick=${function () { props.onNavigate("home"); }}
+            aria-label=${t("brand.name")}>
+          <span className="sidebar__mark" aria-hidden="true">LC</span>
+          <span className="sidebar__name">${t("brand.name")}</span>
         </button>
+        <button type="button" className="sidebar__collapse"
+            title=${collapsed ? t("side.expand") : t("side.collapse")}
+            aria-label=${collapsed ? t("side.expand") : t("side.collapse")}
+            aria-expanded=${collapsed ? "false" : "true"}
+            onClick=${function () {
+              setCollapsed(function (v) {
+                var next = !v;
+                props.onToggleCollapse(next);
+                return next;
+              });
+            }}>
+          <${Icon} name=${collapsed ? "chevronRight" : "chevronLeft"} size=${15} />
+        </button>
+      </div>
 
+      ${groups.map(function (group) {
+        return html`<div className="nav-group" key=${group.label}>
+          <div className="nav-group__label">${group.label}</div>
+          ${group.items.map(function (item) {
+            var active = props.activeTab === item.id;
+            return html`<button key=${item.id} type="button" className="nav-item"
+                aria-current=${active ? "page" : "false"}
+                title=${item.label}
+                onClick=${function () {
+                  props.onNavigate(item.id);
+                  props.onCloseMobile && props.onCloseMobile();
+                }}>
+              <span className="nav-item__icon"><${Icon} name=${item.icon} size=${16} /></span>
+              <span className="nav-item__label">${item.label}</span>
+              ${item.count ? html`<span className="nav-item__count">${item.count}</span>` : null}
+            </button>`;
+          })}
+        </div>`;
+      })}
+    </aside>`;
+  }
+
+  /* ------------------------------------------------------------ Topbar */
+  function Topbar(props) {
+    var t = props.t;
+    var [openSettings, setOpenSettings] = useState(false);
+
+    return html`<header className="topbar">
+      <button type="button" className="icon-btn topbar__menu"
+          aria-label=${t("side.menu")}
+          onClick=${props.onToggleMobile}
+          style=${{ display: "none" }}>
+        <${Icon} name="menu" size=${18} />
+      </button>
+
+      <div className="topbar__search">
         <div className="search-bar">
           <span className="search-bar__icon"><${Icon} name="search" size=${16} /></span>
           <input className="search-bar__input" type="search"
@@ -122,45 +212,78 @@
               aria-label=${t("search.placeholder")}
               onInput=${function (e) { props.onSearch(e.target.value); }} />
         </div>
+      </div>
 
-        <nav className="nav-tabs">
-          ${tabs.map(function (tab) {
-            var active = props.activeTab === tab.id;
-            return html`<button key=${tab.id} type="button"
-                className=${"btn" + (active ? " btn--active" : "")}
-                aria-current=${active ? "page" : "false"}
-                onClick=${function () { props.onNavigate(tab.id); }}>
-              <span aria-hidden="true" style=${{ display: "flex" }}><${Icon} name=${tab.icon} size=${15} /></span>
-              <span className="label">${tab.label}</span>
-            </button>`;
-          })}
-        </nav>
+      <div className="topbar__actions">
+        <button type="button" className="btn btn--primary btn--sm"
+            onClick=${function () { props.onNavigate("write"); }}>
+          <${Icon} name="plus" size=${14} />
+          <span>${t("nav.write")}</span>
+        </button>
 
-        <div className="header-actions">
-          ${user
-            ? html`<span className="btn btn--ghost" style=${{ pointerEvents: "none", gap: "0.4rem" }}
-                  title=${user.email}>
-                <span className="avatar" aria-hidden="true">${(user.username || "?").charAt(0)}</span>
-                <span className="label">${user.username}</span>
-              </span>`
-            : html`<button type="button" className="btn btn--outline btn--sm"
-                  onClick=${props.onRequestAuth}>
-                <span className="label">${t("auth.signin")}</span>
-              </button>`}
+        ${props.user
+          ? html`<${AccountMenu} t=${t} user=${props.user}
+                onNavigate=${props.onNavigate} onSignOut=${props.onSignOut} />`
+          : html`<button type="button" className="btn btn--outline btn--sm"
+                onClick=${props.onRequestAuth}>${t("auth.signin")}</button>`}
 
-          <div className="settings-wrap">
-            <button type="button" className="icon-btn" title=${t("settings.open")} aria-label=${t("settings.open")}
-                aria-expanded=${openSettings ? "true" : "false"}
-                onClick=${function () { setOpenSettings(function (v) { return !v; }); }}>
-              <${Icon} name=${props.effectiveTheme === "dark" ? "moon" : "sun"} size=${16} />
-            </button>
-            <${SettingsPopover} t=${t} theme=${props.theme} setTheme=${props.setTheme}
-                lang=${props.lang} setLang=${props.setLang}
-                open=${openSettings} onClose=${function () { setOpenSettings(false); }} />
-          </div>
+        <div className="settings-wrap">
+          <button type="button" className="icon-btn" title=${t("settings.open")}
+              aria-label=${t("settings.open")}
+              aria-expanded=${openSettings ? "true" : "false"}
+              onClick=${function () { setOpenSettings(function (v) { return !v; }); }}>
+            <${Icon} name=${props.effectiveTheme === "dark" ? "moon" : "sun"} size=${16} />
+          </button>
+          <${SettingsPopover} t=${t} theme=${props.theme} setTheme=${props.setTheme}
+              lang=${props.lang} setLang=${props.setLang}
+              open=${openSettings} onClose=${function () { setOpenSettings(false); }} />
         </div>
       </div>
     </header>`;
+  }
+
+  /* ------------------------------------------------------- Account menu */
+  function AccountMenu(props) {
+    var t = props.t;
+    var u = props.user;
+
+    return html`<div className="menu menu--end">
+      <button type="button" className="menu__trigger" aria-haspopup="true">
+        <span className="avatar" aria-hidden="true">${(u.username || "?").charAt(0)}</span>
+        <span>${u.username}</span>
+        <span className="menu__chevron"><${Icon} name="chevronDown" size=${13} /></span>
+      </button>
+
+      <div className="menu__panel" role="menu">
+        <div className="menu__group">
+          <div className="menu__group-label">${u.email}</div>
+          <button type="button" className="menu__item" role="menuitem"
+              onClick=${function () { props.onNavigate("profile"); }}>
+            <${Icon} name="user" size=${15} /> ${t("nav.profile")}
+          </button>
+          <button type="button" className="menu__item" role="menuitem"
+              onClick=${function () { props.onNavigate("write"); }}>
+            <${Icon} name="plus" size=${15} /> ${t("nav.write")}
+          </button>
+        </div>
+        <div className="menu__group">
+          <button type="button" className="menu__item" role="menuitem"
+              onClick=${function () { props.onNavigate("saved"); }}>
+            <${Icon} name="bookmark" size=${15} /> ${t("side.saved")}
+          </button>
+          <button type="button" className="menu__item" role="menuitem"
+              onClick=${function () { props.onNavigate("liked"); }}>
+            <${Icon} name="heart" size=${15} /> ${t("side.liked")}
+          </button>
+        </div>
+        <div className="menu__group">
+          <button type="button" className="menu__item" role="menuitem"
+              onClick=${props.onSignOut}>
+            <${Icon} name="logout" size=${15} /> ${t("profile.action.logout")}
+          </button>
+        </div>
+      </div>
+    </div>`;
   }
 
   /* --------------------------------------------------------- Recipe card */
@@ -397,10 +520,42 @@
   /* ------------------------------------------------------------- Footer */
   function Footer(props) {
     var t = props.t;
+    var year = new Date().getFullYear();
+
+    var columns = [
+      {
+        title: t("footer.explore"),
+        links: [t("nav.home"), t("side.popular"), t("side.categories")],
+      },
+      {
+        title: t("footer.account"),
+        links: [t("nav.write"), t("side.saved"), t("side.liked")],
+      },
+      {
+        title: t("footer.about"),
+        links: [t("footer.tag"), "MIT License"],
+      },
+    ];
+
     return html`<footer className="site-footer">
-      <div className="container site-footer__inner">
-        <span>© ${new Date().getFullYear()} ${t("brand.name")} — ${t("footer.tag")}</span>
-        <span>${t("footer.rights")}</span>
+      <div className="container">
+        <div className="footer-grid">
+          ${columns.map(function (col) {
+            return html`<div className="footer-col" key=${col.title}>
+              <div className="footer-col__title">${col.title}</div>
+              <ul className="footer-col__list">
+                ${col.links.map(function (label, i) {
+                  return html`<li key=${i}><a href="#" onClick=${function (e) { e.preventDefault(); }}>${label}</a></li>`;
+                })}
+              </ul>
+            </div>`;
+          })}
+        </div>
+
+        <div className="site-footer__inner">
+          <span>© ${year} ${t("brand.name")} — ${t("footer.tag")}</span>
+          <span>${t("footer.rights")}</span>
+        </div>
       </div>
     </footer>`;
   }
@@ -523,7 +678,9 @@
   window.LMC.ui = {
     html: html,
     Icon: Icon,
-    Header: Header,
+    Sidebar: Sidebar,
+    Topbar: Topbar,
+    AccountMenu: AccountMenu,
     RecipeCard: RecipeCard,
     WriteRecipeForm: WriteRecipeForm,
     ProfilePanel: ProfilePanel,
