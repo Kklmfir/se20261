@@ -124,7 +124,7 @@
       "settings.open": "Buka pengaturan",
 
       "footer.tag": "Proyek Software Engineering · President University",
-      "footer.rights": "Dibuat oleh kelompok OOVP 2026",
+      "footer.rights": "Dibuat oleh Group 5 SE IT3-2025",
     },
 
     en: {
@@ -244,7 +244,7 @@
       "settings.open": "Open settings",
 
       "footer.tag": "Software Engineering Project · President University",
-      "footer.rights": "Built by the OOVP 2026 team",
+      "footer.rights": "Built by Group 5 SE IT3-2025",
     },
   };
 

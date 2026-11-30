@@ -5,7 +5,7 @@ A recipe-sharing web application with community cooksnaps.
 **Course:** Software Engineering (SE20261)
 **Institution:** President University, Informatics Study Programme
 **Repository:** <https://github.com/Kklmfir/se20261>
-**Team:** OOVP 2026
+**Team:** Group 5 SE IT3-2025
 
 ---
 
@@ -614,5 +614,5 @@ Poppins and EB Garamond are distributed under the
 
 ## Team
 
-**OOVP 2026** — Software Engineering (SE20261)
+**Group 5 SE IT3-2025** — Software Engineering (SE20261)
 Informatics Study Programme, President University
