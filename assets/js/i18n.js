@@ -84,6 +84,13 @@
       "profile.err.city": "Kota atau kabupaten wajib diisi.",
       "profile.location.empty": "Belum diisi",
 
+      "profile.edit.empty": "Tidak ada yang cocok. Coba kata lain.",
+      "profile.err.pick": "Pilih salah satu opsi dari daftar, atau kosongkan kolomnya.",
+      "profile.edit.pick.help": "Ketik untuk mencari, lalu klik pilihan yang muncul.",
+      "profile.edit.country.ph": "Ketik nama negara",
+      "profile.edit.district.ph": "Ketik nama kecamatan",
+      "profile.edit.postal.ph": "Ketik kode pos",
+
       "hero.eyebrow": "Komunitas resep",
       "hero.title.a": "Masak apa",
       "hero.title.b": "hari ini?",
@@ -273,6 +280,13 @@
       "profile.err.province": "Province is required.",
       "profile.err.city": "City or regency is required.",
       "profile.location.empty": "Not set",
+
+      "profile.edit.empty": "Nothing matched. Try another word.",
+      "profile.err.pick": "Pick one of the suggestions, or leave the field empty.",
+      "profile.edit.pick.help": "Type to search, then click a suggestion.",
+      "profile.edit.country.ph": "Type a country name",
+      "profile.edit.district.ph": "Type a district name",
+      "profile.edit.postal.ph": "Type a postal code",
 
       "hero.eyebrow": "Recipe community",
       "hero.title.a": "What are we cooking",

@@ -1,134 +1,47 @@
 /* ============================================================
    Let Me Cook — profile editor
-   Location is typed freely and resolved against the local region
-   table, so the user picks a real province and city instead of
-   inventing one. Country, province and city are required whenever
-   any location detail is supplied; everything else is optional.
+   Every location level is a combobox: the user types to narrow
+   the list, then clicks (or arrows + Enter) to pick a canonical
+   value. This keeps the database free of spelling variants such
+   as "Bekasi" vs "Kab. Bekasi" and makes sorting reliable.
+
+   Required: username, email.
+   Location: optional as a whole; when any part is given, country,
+   province and city become required. District and postal code are
+   always optional but use the same picker.
    ============================================================ */
 (function () {
   "use strict";
 
   var React = window.React;
   var html = window.LMC.ui.html;
-  var Icon = window.LMC.ui.Icon;
+  var Combobox = window.LMC.ui.Combobox;
+
   var useState = React.useState;
-  var useEffect = React.useEffect;
   var useMemo = React.useMemo;
-  var useRef = React.useRef;
 
   var DEFAULT_COUNTRY = "Indonesia";
 
-  /* ------------------------------------------------ region helpers */
+  /* ------------------------------------------------ region access */
   function regions() {
-    return window.LMC_REGIONS || { provinces: [], regencies: [] };
+    return window.LMC_REGIONS || { provinces: [], regencies: [], postal: {} };
   }
 
-  function provinceName(id) {
-    var p = regions().provinces.find(function (x) { return x.id === String(id); });
-    return p ? p.name : "";
-  }
-
-  /**
-   * Match typed text against regency names, tolerating the common
-   * abbreviations: "bekasi" finds both Kabupaten and Kota Bekasi.
-   */
-  function searchCities(term, provinceId, limit) {
-    var q = String(term || "").trim().toLowerCase();
-    if (!q) return [];
-    var list = regions().regencies.filter(function (r) {
-      if (provinceId && r.p !== String(provinceId)) return false;
-      return r.name.toLowerCase().indexOf(q) !== -1;
-    });
-    // exact-prefix hits first, then alphabetical
-    list.sort(function (a, b) {
-      var ap = a.name.toLowerCase().indexOf(q) === 0 ? 0 : 1;
-      var bp = b.name.toLowerCase().indexOf(q) === 0 ? 0 : 1;
-      if (ap !== bp) return ap - bp;
-      return a.name.localeCompare(b.name);
-    });
-    return list.slice(0, limit || 8);
-  }
-
-  /* -------------------------------------------------- city picker */
-  function CityPicker(props) {
-    var value = props.value || "";
-    var [text, setText] = useState(value);
-    var [open, setOpen] = useState(false);
-    var [active, setActive] = useState(-1);
-    var wrapRef = useRef(null);
-
-    useEffect(function () { setText(value); }, [value]);
-
-    var matches = useMemo(function () {
-      if (!open) return [];
-      return searchCities(text, props.provinceId, 8);
-    }, [text, open, props.provinceId]);
-
-    useEffect(function () {
-      if (!open) return;
-      function onDoc(e) {
-        if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
-      }
-      document.addEventListener("mousedown", onDoc);
-      return function () { document.removeEventListener("mousedown", onDoc); };
-    }, [open]);
-
-    function choose(city) {
-      setText(city.name);
-      setOpen(false);
-      setActive(-1);
-      props.onChange(city.name);
-    }
-
-    function onKeyDown(e) {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setOpen(true);
-        setActive(function (i) { return Math.min(i + 1, matches.length - 1); });
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setActive(function (i) { return Math.max(i - 1, 0); });
-      } else if (e.key === "Enter" && open && active >= 0 && matches[active]) {
-        e.preventDefault();
-        choose(matches[active]);
-      } else if (e.key === "Escape") {
-        setOpen(false);
-      }
-    }
-
-    return html`<div className="autocomplete" ref=${wrapRef}>
-      <input className="field__input" type="text" role="combobox"
-          aria-expanded=${open ? "true" : "false"}
-          aria-autocomplete="list"
-          autocomplete="off"
-          value=${text}
-          placeholder=${props.placeholder}
-          onFocus=${function () { setOpen(true); }}
-          onInput=${function (e) {
-            setText(e.target.value);
-            setOpen(true);
-            setActive(-1);
-            props.onChange("");
-          }}
-          onKeyDown=${onKeyDown} />
-
-      ${open && text.trim()
-        ? html`<ul className="autocomplete__list" role="listbox">
-            ${matches.length === 0
-              ? html`<li className="autocomplete__empty">${props.emptyText}</li>`
-              : matches.map(function (city, i) {
-                  return html`<li key=${city.id} role="option"
-                      aria-selected=${i === active ? "true" : "false"}
-                      className=${"autocomplete__option" + (i === active ? " is-active" : "")}
-                      onMouseDown=${function (e) { e.preventDefault(); choose(city); }}>
-                    <span>${city.name}</span>
-                    <span className="autocomplete__hint">${provinceName(city.p)}</span>
-                  </li>`;
-                })}
-          </ul>`
-        : null}
-    </div>`;
-  }
+  /* ------------------------------------------------ country list */
+  var COUNTRIES = [
+    "Indonesia", "Malaysia", "Singapore", "Brunei", "Thailand",
+    "Vietnam", "Philippines", "Myanmar", "Cambodia", "Laos",
+    "Timor Leste", "Papua New Guinea", "Australia", "New Zealand",
+    "India", "China", "Japan", "South Korea", "Taiwan",
+    "Saudi Arabia", "United Arab Emirates", "Qatar", "Turkey",
+    "Egypt", "Morocco", "Nigeria", "Kenya", "South Africa",
+    "United Kingdom", "France", "Germany", "Netherlands", "Belgium",
+    "Switzerland", "Austria", "Italy", "Spain", "Portugal",
+    "Greece", "Sweden", "Norway", "Denmark", "Finland",
+    "Poland", "Czechia", "Hungary", "Romania", "Russia",
+    "Ukraine", "United States", "Canada", "Mexico", "Brazil",
+    "Argentina", "Chile", "Colombia", "Peru", "Cuba",
+  ];
 
   /* ------------------------------------------------- profile form */
   function ProfileEditForm(props) {
@@ -140,22 +53,145 @@
     var [bio, setBio] = useState(initial.bio || "");
 
     var [country, setCountry] = useState(initial.country || DEFAULT_COUNTRY);
-    var [provinceId, setProvinceId] = useState(function () {
-      var p = regions().provinces.find(function (x) { return x.name === initial.province; });
-      return p ? p.id : "";
-    });
+    var [province, setProvince] = useState(initial.province || "");
     var [city, setCity] = useState(initial.city || "");
-
     var [district, setDistrict] = useState(initial.district || "");
-    var [address, setAddress] = useState(initial.address || "");
     var [postal, setPostal] = useState(initial.postal_code || "");
+
+    /* Raw text per level. A value only counts as canonical once it has been
+       picked from the list; while the user is still typing we keep the text
+       here so we can tell "empty" apart from "typed but not chosen". */
+    var [raw, setRaw] = useState({
+      country: initial.country || DEFAULT_COUNTRY,
+      province: initial.province || "",
+      city: initial.city || "",
+      district: initial.district || "",
+      postal: initial.postal_code || "",
+    });
 
     var [busy, setBusy] = useState(false);
     var [error, setError] = useState("");
     var [note, setNote] = useState("");
 
-    var provinceValue = provinceId ? provinceName(provinceId) : "";
+    /* ---- option lists, narrowed by the level above ---- */
+    var provinceOptions = useMemo(function () {
+      return regions().provinces.map(function (p) { return { value: p.name }; });
+    }, []);
 
+    var cityOptions = useMemo(function () {
+      var p = regions().provinces.find(function (x) { return x.name === province; });
+      if (!p) return [];
+      return regions().regencies
+        .filter(function (r) { return r.p === p.id; })
+        .map(function (r) { return { value: r.name, hint: province }; });
+    }, [province]);
+
+    var districtOptions = useMemo(function () {
+      var reg = regions().regencies.find(function (r) { return r.name === city; });
+      if (!reg) return [];
+      var map = regions().postal[reg.id] || {};
+      return Object.keys(map).map(function (d) { return { value: d, hint: city }; });
+    }, [city]);
+
+    var postalOptions = useMemo(function () {
+      var reg = regions().regencies.find(function (r) { return r.name === city; });
+      if (!reg) return [];
+      var map = regions().postal[reg.id] || {};
+      var districts = district ? [district] : Object.keys(map);
+      var out = [];
+      districts.forEach(function (d) {
+        (map[d] || []).forEach(function (code) {
+          out.push({ value: code, hint: district || d });
+        });
+      });
+      return out;
+    }, [city, district]);
+
+    /* -------- changing a level clears everything below it -------- */
+    /* Clearing a level clears everything below it, so a stale district can
+       never survive a change of province. */
+    var BELOW = {
+      country: ["province", "city", "district", "postal"],
+      province: ["city", "district", "postal"],
+      city: ["district", "postal"],
+      district: ["postal"],
+      postal: [],
+    };
+    var SETTER = {
+      province: setProvince, city: setCity,
+      district: setDistrict, postal: setPostal,
+    };
+
+    function resetBelow(level) {
+      (BELOW[level] || []).forEach(function (key) {
+        SETTER[key]("");
+        setRaw(function (prev) {
+          var next = Object.assign({}, prev);
+          next[key] = "";
+          return next;
+        });
+      });
+    }
+
+    function onCountry(value) {
+      if (value !== country) resetBelow("country");
+      setCountry(value);
+      setRaw(function (prev) {
+        var next = Object.assign({}, prev);
+        next["country"] = value;
+        return next;
+      });
+    }
+    function onProvince(value) {
+      if (value !== province) resetBelow("province");
+      setProvince(value);
+      setRaw(function (prev) {
+        var next = Object.assign({}, prev);
+        next["province"] = value;
+        return next;
+      });
+    }
+    function onCity(value) {
+      if (value !== city) resetBelow("city");
+      setCity(value);
+      setRaw(function (prev) {
+        var next = Object.assign({}, prev);
+        next["city"] = value;
+        return next;
+      });
+    }
+    function onDistrict(value) {
+      if (value !== district) resetBelow("district");
+      setDistrict(value);
+      setRaw(function (prev) {
+        var next = Object.assign({}, prev);
+        next["district"] = value;
+        return next;
+      });
+    }
+    function onPostal(value) {
+      setPostal(value);
+      setRaw(function (prev) {
+        var next = Object.assign({}, prev);
+        next["postal"] = value;
+        return next;
+      });
+    }
+
+    /* Typing is not choosing: keep the canonical value empty but remember
+       what was typed, so validation can ask for a pick instead of silently
+       storing nothing. */
+    function onText(level) {
+      return function (text) {
+        setRaw(function (prev) {
+          var next = Object.assign({}, prev);
+          next[level] = text;
+          return next;
+        });
+      };
+    }
+
+    /* ------------------------- validation ------------------------ */
     async function submit(e) {
       if (e) e.preventDefault();
       setError("");
@@ -164,12 +200,26 @@
       if (!username.trim()) { setError(t("profile.err.username")); return; }
       if (!email.trim()) { setError(t("profile.err.email")); return; }
 
-      var hasLocation = Boolean(
-        country || provinceValue || city || district || address || postal
-      );
+      /* A typed value that was never picked from the list is not canonical.
+         Refuse it rather than storing an unusable spelling — this check comes
+         first so "typed but not chosen" is never reported as "empty". */
+      var chosen = {
+        country: country, province: province, city: city,
+        district: district, postal: postal,
+      };
+      var pending = ["country", "province", "city", "district", "postal"]
+        .filter(function (key) {
+          return raw[key] && !raw[key].match(/^\s*$/) && !chosen[key];
+        });
+
+      /* Check the "typed but not chosen" case first: otherwise a partially
+         filled form reports a missing field and hides the real problem. */
+      if (pending.length) { setError(t("profile.err.pick")); return; }
+
+      var hasLocation = Boolean(country || province || city || district || postal);
       if (hasLocation) {
         if (!country) { setError(t("profile.err.country")); return; }
-        if (!provinceValue) { setError(t("profile.err.province")); return; }
+        if (!province) { setError(t("profile.err.province")); return; }
         if (!city) { setError(t("profile.err.city")); return; }
       }
 
@@ -180,11 +230,10 @@
           email: email.trim(),
           bio: bio.trim() || null,
           country: hasLocation ? country : null,
-          province: hasLocation ? provinceValue : null,
+          province: hasLocation ? province : null,
           city: hasLocation ? city : null,
-          district: district.trim() || null,
-          address: address.trim() || null,
-          postal_code: postal.trim() || null,
+          district: hasLocation ? district.trim() || null : null,
+          postal_code: hasLocation ? postal.trim() || null : null,
         });
 
         if (res.error) {
@@ -192,11 +241,17 @@
           return;
         }
         setNote(t("profile.saved"));
+        /* The host re-renders this form after a save, which remounts it and
+           would drop the inline note. Mirror it to the app toast so the
+           confirmation is always visible. */
+        if (props.toast) props.toast(t("profile.saved"));
         props.onSaved(res.data);
       } finally {
         setBusy(false);
       }
     }
+
+    var emptyText = t("profile.edit.empty");
 
     return html`<section className="panel">
       <div className="panel__head">
@@ -248,9 +303,14 @@
           <label className="field__label" htmlFor="pf-country">
             ${t("profile.edit.country")} <span className="req">*</span>
           </label>
-          <input id="pf-country" className="field__input" type="text"
-              value=${country} autocomplete="country-name"
-              onInput=${function (e) { setCountry(e.target.value); }} />
+          <${Combobox}
+              id="pf-country"
+              value=${country}
+              options=${COUNTRIES.map(function (c) { return { value: c }; })}
+              placeholder=${t("profile.edit.country.ph")}
+              emptyText=${emptyText}
+              onChange=${onCountry}
+              onText=${onText("country")} />
           <span className="field__help">${t("profile.edit.location.help")}</span>
         </div>
 
@@ -258,59 +318,58 @@
           <label className="field__label" htmlFor="pf-province">
             ${t("profile.edit.province")} <span className="req">*</span>
           </label>
-          <select id="pf-province" className="field__input"
-              value=${provinceId}
-              onChange=${function (e) {
-                setProvinceId(e.target.value);
-                setCity("");
-              }}>
-            <option value="">${t("profile.edit.province.ph")}</option>
-            ${regions().provinces.map(function (p) {
-              return html`<option key=${p.id} value=${p.id}>${p.name}</option>`;
-            })}
-          </select>
+          <${Combobox}
+              id="pf-province"
+              value=${province}
+              options=${provinceOptions}
+              placeholder=${t("profile.edit.province.ph")}
+              emptyText=${emptyText}
+              onChange=${onProvince}
+              onText=${onText("province")} />
+          <span className="field__help">${t("profile.edit.pick.help")}</span>
         </div>
 
         <div className="field">
           <label className="field__label" htmlFor="pf-city">
             ${t("profile.edit.city")} <span className="req">*</span>
           </label>
-          <${CityPicker}
+          <${Combobox}
+              id="pf-city"
               value=${city}
-              provinceId=${provinceId}
+              options=${cityOptions}
               placeholder=${t("profile.edit.city.ph")}
-              emptyText=${t("profile.edit.city.empty")}
-              onChange=${setCity} />
+              emptyText=${emptyText}
+              onChange=${onCity}
+              onText=${onText("city")} />
           <span className="field__help">${t("profile.edit.city.help")}</span>
         </div>
-
-        <div className="divider"></div>
 
         <div className="field">
           <label className="field__label" htmlFor="pf-district">
             ${t("profile.edit.district")} <span className="opt">${t("profile.edit.optional")}</span>
           </label>
-          <input id="pf-district" className="field__input" type="text"
+          <${Combobox}
+              id="pf-district"
               value=${district}
-              onInput=${function (e) { setDistrict(e.target.value); }} />
-        </div>
-
-        <div className="field">
-          <label className="field__label" htmlFor="pf-address">
-            ${t("profile.edit.address")} <span className="opt">${t("profile.edit.optional")}</span>
-          </label>
-          <input id="pf-address" className="field__input" type="text"
-              value=${address}
-              onInput=${function (e) { setAddress(e.target.value); }} />
+              options=${districtOptions}
+              placeholder=${t("profile.edit.district.ph")}
+              emptyText=${emptyText}
+              onChange=${onDistrict}
+              onText=${onText("district")} />
         </div>
 
         <div className="field">
           <label className="field__label" htmlFor="pf-postal">
             ${t("profile.edit.postal")} <span className="opt">${t("profile.edit.optional")}</span>
           </label>
-          <input id="pf-postal" className="field__input" type="text" inputMode="numeric"
+          <${Combobox}
+              id="pf-postal"
               value=${postal}
-              onInput=${function (e) { setPostal(e.target.value); }} />
+              options=${postalOptions}
+              placeholder=${t("profile.edit.postal.ph")}
+              emptyText=${emptyText}
+              onChange=${onPostal}
+              onText=${onText("postal")} />
         </div>
 
         <div style=${{ display: "flex", gap: "0.6rem", marginTop: "1.5rem", flexWrap: "wrap" }}>
@@ -329,6 +388,4 @@
 
   window.LMC = window.LMC || {};
   window.LMC.ui.ProfileEditForm = ProfileEditForm;
-  window.LMC.ui.CityPicker = CityPicker;
-  window.LMC.ui.searchCities = searchCities;
 })();

@@ -416,6 +416,7 @@
             userId=${user.id}
             profile=${profile || user}
             onCancel=${function () { navigate("profile"); }}
+            toast=${showToast}
             onSaved=${async function (updated) {
               if (updated) setProfile(updated);
               await refreshUser();
