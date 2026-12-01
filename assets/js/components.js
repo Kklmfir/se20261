@@ -140,6 +140,7 @@
         label: t("side.group.account"),
         items: [
           { id: "profile", label: t("nav.profile"), icon: "user" },
+          { id: "profile-edit", label: t("profile.edit"), icon: "settings" },
           { id: "activity", label: t("side.activity"), icon: "bell" },
         ],
       },
@@ -260,6 +261,10 @@
           <button type="button" className="menu__item" role="menuitem"
               onClick=${function () { props.onNavigate("profile"); }}>
             <${Icon} name="user" size=${15} /> ${t("nav.profile")}
+          </button>
+          <button type="button" className="menu__item" role="menuitem"
+              onClick=${function () { props.onNavigate("profile-edit"); }}>
+            <${Icon} name="settings" size=${15} /> ${t("profile.edit")}
           </button>
           <button type="button" className="menu__item" role="menuitem"
               onClick=${function () { props.onNavigate("write"); }}>
@@ -486,6 +491,9 @@
     var t = props.t;
     var user = props.user;
     var name = user ? user.username : t("profile.guest");
+    var location = user && user.city
+      ? [user.city, user.province].filter(Boolean).join(", ")
+      : "";
 
     return html`<section className="panel profile-card">
       <div className="profile-head">
@@ -493,8 +501,18 @@
         <div>
           <h2 className="profile-name">${name}</h2>
           <p className="profile-email">${user ? user.email : t("profile.email")}</p>
+          ${location ? html`<p className="profile-location">
+            <${Icon} name="globe" size=${13} /> ${location}
+          </p>` : null}
         </div>
+        ${user ? html`<button type="button" className="btn btn--outline btn--sm"
+            style=${{ marginLeft: "auto" }}
+            onClick=${props.onEditProfile}>
+          <${Icon} name="settings" size=${14} /> ${t("profile.edit")}
+        </button>` : null}
       </div>
+
+      ${user && user.bio ? html`<p className="profile-bio">${user.bio}</p>` : null}
 
       <div className="profile-stats">
         <div><span className="stat__value">${props.stats.recipes}</span><span className="stat__label">${t("profile.recipes")}</span></div>
@@ -503,10 +521,12 @@
       </div>
 
       ${user
-        ? html`<button type="button" className="btn btn--outline"
-              onClick=${props.onSignOut}>
-            <${Icon} name="logout" size=${14} /> ${t("profile.action.logout")}
-          </button>`
+        ? html`<div style=${{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+            <button type="button" className="btn btn--outline"
+                onClick=${props.onSignOut}>
+              <${Icon} name="logout" size=${14} /> ${t("profile.action.logout")}
+            </button>
+          </div>`
         : html`<div>
             <p className="panel__hint">${t("profile.guest.note")}</p>
             <button type="button" className="btn btn--primary"

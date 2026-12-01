@@ -26,6 +26,7 @@
 
     /* ------------------------- session -------------------------- */
     var [user, setUser] = useState(null);
+    var [profile, setProfile] = useState(null);
     var [authOpen, setAuthOpen] = useState(false);
 
     var refreshUser = useCallback(async function () {
@@ -75,13 +76,15 @@
     }, []);
 
     var loadUserCollections = useCallback(function (u) {
-      if (!u) { setLikeIds([]); setSavedIds([]); return; }
+      if (!u) { setLikeIds([]); setSavedIds([]); setProfile(null); return; }
       Promise.all([
         LMC.api.recipes.myLikes(u.id),
         LMC.api.recipes.myBookmarks(u.id),
+        LMC.api.auth.getProfile(u.id),
       ]).then(function (out) {
         setLikeIds(out[0].data || []);
         setSavedIds(out[1].data || []);
+        setProfile(out[2].data || u);
       });
     }, []);
 
@@ -397,8 +400,26 @@
             user=${user} onRequestAuth=${function () { setAuthOpen(true); }} />`;
       }
       if (route.name === "profile") {
-        return html`<${LMC.ui.ProfilePanel} t=${t} user=${user} stats=${counts}
+        return html`<${LMC.ui.ProfilePanel} t=${t} user=${profile || user} stats=${counts}
+            onEditProfile=${function () { navigate("profile-edit"); }}
             onAuth=${function () { setAuthOpen(true); }} onSignOut=${signOut} />`;
+      }
+      if (route.name === "profile-edit") {
+        if (!user) {
+          return html`<div className="empty-state">
+            <strong>${t("auth.signin")}</strong>
+            <p>${t("profile.guest.note")}</p>
+          </div>`;
+        }
+        return html`<${LMC.ui.ProfileEditForm}
+            t=${t}
+            userId=${user.id}
+            profile=${profile || user}
+            onCancel=${function () { navigate("profile"); }}
+            onSaved=${async function (updated) {
+              if (updated) setProfile(updated);
+              await refreshUser();
+            }} />`;
       }
       if (route.name === "saved") return html`<${CollectionView} kind="saved" />`;
       if (route.name === "liked") return html`<${CollectionView} kind="liked" />`;

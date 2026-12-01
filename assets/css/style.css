@@ -1662,6 +1662,99 @@ img {
   margin-bottom: var(--sp-2);
 }
 
+/* --- autocomplete (location picker) --- */
+.autocomplete {
+  position: relative;
+}
+
+.autocomplete__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 130;
+  margin: 0;
+  padding: var(--sp-1);
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+}
+
+.autocomplete__option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  color: var(--text-body);
+  cursor: pointer;
+}
+
+.autocomplete__option:hover,
+.autocomplete__option.is-active {
+  background: var(--surface-sunken);
+  color: var(--text-strong);
+}
+
+.autocomplete__hint {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.autocomplete__empty {
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.req {
+  color: var(--danger);
+}
+
+.opt {
+  color: var(--text-faint);
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-xs);
+}
+
+.panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.form-note--ok {
+  color: var(--text-body);
+  border-left: 3px solid var(--accent);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-sunken);
+  margin-bottom: var(--sp-4);
+}
+
+.profile-location {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.profile-bio {
+  font-size: var(--fs-base);
+  line-height: var(--lh-relaxed);
+  color: var(--text-body);
+  margin-bottom: var(--sp-5);
+  white-space: pre-wrap;
+}
+
 /* ==========================================================================
    21. Empty states, notices, footer
    ========================================================================== */
