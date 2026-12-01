@@ -137,9 +137,81 @@
     };
   }
 
+  /**
+   * Update the signed-in user's own profile.
+   *
+   * Location is optional as a whole, but when supplied the three
+   * primary fields are required: country, province, city.
+   * District, address and postal code are always optional.
+   */
+  async function updateProfile(userId, patch) {
+    var clean = {};
+    var fields = ["username", "email", "bio", "country", "province", "city", "district", "address", "postal_code"];
+
+    fields.forEach(function (key) {
+      if (patch[key] === undefined) return;
+      var value = patch[key];
+      clean[key] = value === null ? null : String(value).trim();
+    });
+
+    if (clean.username !== undefined && !clean.username) {
+      return { data: null, error: { message: "Username is required." } };
+    }
+    if (clean.email !== undefined && !clean.email) {
+      return { data: null, error: { message: "Email is required." } };
+    }
+
+    var anyLocation =
+      clean.country || clean.province || clean.city ||
+      clean.district || clean.address || clean.postal_code;
+    if (anyLocation) {
+      if (!clean.country) return { data: null, error: { message: "Country is required when a location is set." } };
+      if (!clean.province) return { data: null, error: { message: "Province is required when a location is set." } };
+      if (!clean.city) return { data: null, error: { message: "City or regency is required when a location is set." } };
+    }
+
+    if (db.isDemo) {
+      var session = db.demo.readSession() || {};
+      var merged = Object.assign({}, session, clean, { id: userId });
+      db.demo.writeSession(merged);
+      return { data: merged, error: null, demo: true };
+    }
+
+    var res = await client
+      .from("profiles")
+      .update(clean)
+      .eq("id", userId)
+      .select("id, username, email, role, avatar_url, bio, country, province, city, district, address, postal_code")
+      .single();
+
+    if (res.error) return { data: null, error: res.error };
+
+    // keep the auth email in sync so the two never drift
+    if (clean.email) {
+      await client.auth.updateUser({ email: clean.email });
+    }
+
+    return { data: res.data, error: null };
+  }
+
+  /** Read the current user's full profile row. */
+  async function getProfile(userId) {
+    if (db.isDemo) {
+      return { data: db.demo.readSession() || null, error: null };
+    }
+    var res = await client
+      .from("profiles")
+      .select("id, username, email, role, avatar_url, bio, country, province, city, district, address, postal_code")
+      .eq("id", userId)
+      .maybeSingle();
+    return { data: res.data || null, error: res.error };
+  }
+
   window.LMC.api = window.LMC.api || {};
   window.LMC.api.auth = {
     getUser: getUser,
+    getProfile: getProfile,
+    updateProfile: updateProfile,
     signUp: signUp,
     signIn: signIn,
     signOut: signOut,

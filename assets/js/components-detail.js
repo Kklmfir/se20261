@@ -99,7 +99,7 @@
             onClick=${function () {
               setPreview(null); setFile(null);
               if (inputRef.current) inputRef.current.value = "";
-            }}>✕</button>
+            }}><${Icon} name="close" size=${12} /></button>
       </div>` : null}
 
       <div className="composer__bar">
@@ -196,8 +196,8 @@
 
       <div className="detail__meta">
         <span className="detail__meta-item">
-          <span className="avatar" style=${{ width: "22px", height: "22px" }} aria-hidden="true">
-            ${(recipe.author || "?").charAt(0).toUpperCase()}
+          <span className="avatar" aria-hidden="true">
+            ${(recipe.author || "?").charAt(0)}
           </span>
           ${t("detail.by", { name: recipe.author })}
         </span>
@@ -216,6 +216,31 @@
       </div>
 
       <p className="detail__desc">${recipe.description}</p>
+
+      ${recipe.ingredients && recipe.ingredients.length
+        ? html`<section>
+            <h2 className="detail__section-title">${t("detail.ingredients")}</h2>
+            <ul className="ingredient-list">
+              ${recipe.ingredients.map(function (pair, i) {
+                return html`<li key=${i}>
+                  <span>${pair[0]}</span>
+                  <span className="ingredient-list__qty">${pair[1]}</span>
+                </li>`;
+              })}
+            </ul>
+          </section>`
+        : null}
+
+      ${recipe.steps && recipe.steps.length
+        ? html`<section>
+            <h2 className="detail__section-title">${t("detail.steps")}</h2>
+            <ol className="step-list">
+              ${recipe.steps.map(function (step, i) {
+                return html`<li key=${i}>${step}</li>`;
+              })}
+            </ol>
+          </section>`
+        : null}
 
       <div className="detail__actions">
         <button type="button"
@@ -260,7 +285,6 @@
         ? html`<div className="empty-state"><span className="spinner"></span></div>`
         : comments.length === 0
           ? html`<div className="empty-state">
-              <span className="empty-state__emoji">💬</span>
               <p>${t("comments.empty")}</p>
             </div>`
           : html`<div className="comment-list">

@@ -18,9 +18,25 @@ create table if not exists public.profiles (
   email       varchar(255) not null,
   role        varchar(50)  not null default 'user' check (role in ('user','admin')),
   avatar_url  text,
+  bio         text,
+  country     varchar(100),
+  province    varchar(100),
+  city        varchar(100),
+  district    varchar(100),
+  address     text,
+  postal_code varchar(20),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+
+-- Location fields were added after the first release; safe to re-run.
+alter table public.profiles add column if not exists bio         text;
+alter table public.profiles add column if not exists country     varchar(100);
+alter table public.profiles add column if not exists province    varchar(100);
+alter table public.profiles add column if not exists city        varchar(100);
+alter table public.profiles add column if not exists district    varchar(100);
+alter table public.profiles add column if not exists address     text;
+alter table public.profiles add column if not exists postal_code varchar(20);
 
 -- ------------------------------------------------------------
 -- 2. ingredients  (admin-managed vocabulary, used for filtering)

@@ -1,6 +1,10 @@
 /* ============================================================
    Let Me Cook — application shell
    Session, routing, feed, detail view, and cross-cutting state.
+
+   Layout is a sidebar beside a scrolling content column, following
+   the reference the team reviewed: navigation in one place, search
+   in the top bar, and the content column free of chrome.
    ============================================================ */
 (function () {
   "use strict";
@@ -17,12 +21,12 @@
   var useCallback = React.useCallback;
 
   function App() {
-    /* ---------------- settings: theme + language ---------------- */
     var tl = LMC.theme.useThemeLang();
     var t = tl.t;
 
     /* ------------------------- session -------------------------- */
     var [user, setUser] = useState(null);
+    var [profile, setProfile] = useState(null);
     var [authOpen, setAuthOpen] = useState(false);
 
     var refreshUser = useCallback(async function () {
@@ -43,6 +47,10 @@
       setRoute({ name: name, id: id || null });
       window.scrollTo({ top: 0, behavior: "smooth" });
     }, []);
+
+    /* --------------------- sidebar layout ----------------------- */
+    var [collapsed, setCollapsed] = useState(false);
+    var [mobileOpen, setMobileOpen] = useState(false);
 
     /* --------------------------- data ---------------------------- */
     var [recipes, setRecipes] = useState([]);
@@ -68,13 +76,15 @@
     }, []);
 
     var loadUserCollections = useCallback(function (u) {
-      if (!u) { setLikeIds([]); setSavedIds([]); return; }
+      if (!u) { setLikeIds([]); setSavedIds([]); setProfile(null); return; }
       Promise.all([
         LMC.api.recipes.myLikes(u.id),
         LMC.api.recipes.myBookmarks(u.id),
+        LMC.api.auth.getProfile(u.id),
       ]).then(function (out) {
         setLikeIds(out[0].data || []);
         setSavedIds(out[1].data || []);
+        setProfile(out[2].data || u);
       });
     }, []);
 
@@ -82,7 +92,7 @@
     useEffect(function () { loadUserCollections(user); }, [user, loadUserCollections]);
 
     /* ---------------------- auth guard helper -------------------- */
-    function requireUser(action) {
+    function requireUser() {
       if (!user) {
         setAuthOpen(true);
         showToast(t("toast.loginNeeded"));
@@ -104,7 +114,6 @@
     var toggleLike = useCallback(async function (id) {
       if (!requireUser()) return;
       var wasLiked = likeIds.indexOf(id) !== -1;
-      // optimistic
       setLikeIds(function (prev) {
         return wasLiked ? prev.filter(function (x) { return x !== id; }) : prev.concat([id]);
       });
@@ -117,7 +126,6 @@
 
       var res = await LMC.api.recipes.toggleLike(id, user.id);
       if (res.error) {
-        // rollback
         setLikeIds(function (prev) {
           return wasLiked ? prev.concat([id]) : prev.filter(function (x) { return x !== id; });
         });
@@ -161,7 +169,8 @@
       var list = recipes.slice();
       if (q) {
         list = list.filter(function (r) {
-          return (r.title + " " + (r.description || "") + " " + (r.author || "")).toLowerCase().indexOf(q) !== -1;
+          return (r.title + " " + (r.description || "") + " " + (r.author || ""))
+            .toLowerCase().indexOf(q) !== -1;
         });
       }
       if (sort === "popular") list.sort(function (a, b) { return (b.likes || 0) - (a.likes || 0); });
@@ -172,82 +181,190 @@
       return list;
     }, [recipes, query, sort]);
 
-    var stats = {
-      recipes: recipes.filter(function (r) {
-        return r.status !== "draft" && user && r.user_id === user.id;
-      }).length,
+    var byId = useCallback(function (ids) {
+      return ids.map(function (id) {
+        return recipes.find(function (r) { return String(r.id) === String(id); });
+      }).filter(Boolean);
+    }, [recipes]);
+
+    var categories = useMemo(function () {
+      var seen = {};
+      recipes.forEach(function (r) {
+        if (!r.category) return;
+        if (!seen[r.category]) {
+          seen[r.category] = { name: r.category, count: 0, image: r.image_url };
+        }
+        seen[r.category].count += 1;
+      });
+      return Object.keys(seen).map(function (k) { return seen[k]; });
+    }, [recipes]);
+
+    var counts = {
+      recipes: recipes.length,
       bookmarks: savedIds.length,
       likes: likeIds.length,
     };
 
     /* ---------------------------- views -------------------------- */
+    function Grid(props) {
+      if (props.loading) {
+        return html`<div className="empty-state"><span className="spinner"></span></div>`;
+      }
+      if (!props.items || props.items.length === 0) {
+        return html`<div className="empty-state">
+          <strong>${props.emptyTitle || t("search.empty.title")}</strong>
+          <p>${props.emptyBody || t("search.empty.body")}</p>
+        </div>`;
+      }
+      return html`<div className="recipe-grid">
+        ${props.items.map(function (r) {
+          return html`<${LMC.ui.RecipeCard} key=${r.id} recipe=${r} t=${t} lang=${tl.lang}
+              saved=${savedIds.indexOf(r.id) !== -1}
+              onToggleSave=${toggleSave}
+              onOpen=${function (id) { navigate("detail", String(id)); }} />`;
+        })}
+      </div>`;
+    }
+
+    /* --- home --- */
     function HomeView() {
       var filters = [
         { id: "all", label: t("feed.filter.all") },
         { id: "popular", label: t("feed.filter.popular") },
         { id: "quick", label: t("feed.filter.quick") },
       ];
+      var popularSearches = categories.slice(0, 4);
 
       return html`<div>
-        <section className="hero">
-          <span className="hero__eyebrow">${t("hero.eyebrow")}</span>
-          <h1 className="hero__title">
-            ${t("hero.title.a")} <span className="grad">${t("hero.title.b")}</span>
-          </h1>
-          <p className="hero__subtitle">${t("hero.subtitle")}</p>
+        <h1 className="page__title">${t("home.greeting")}</h1>
+        <p className="page__subtitle">${t("home.subtitle")}</p>
 
-          <div className="search-bar">
-            <span className="search-bar__icon"><${Icon} name="search" size=${18} /></span>
-            <input className="search-bar__input" type="search"
-                value=${query} placeholder=${t("search.placeholder")}
-                aria-label=${t("search.placeholder")}
-                onInput=${function (e) { setQuery(e.target.value); }} />
+        <div className="banner">
+          <div className="banner__text">
+            <span className="banner__eyebrow">${t("banner.eyebrow")}</span>
+            <div className="banner__title">${t("banner.title")}</div>
+            <p className="banner__body">${t("banner.body")}</p>
           </div>
-        </section>
-
-        <div className="section-head">
-          <div>
-            <h2 className="section-head__title">${t("feed.title")}</h2>
-            <span className="section-head__count">${t("feed.subtitle", { n: visible.length })}</span>
-          </div>
-          <div style=${{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
-            ${filters.map(function (f) {
-              return html`<button key=${f.id} type="button"
-                  className=${"btn btn--sm " + (sort === f.id ? "btn--outline btn--active" : "btn--ghost")}
-                  aria-pressed=${sort === f.id ? "true" : "false"}
-                  onClick=${function () { setSort(f.id); }}>${f.label}</button>`;
-            })}
-          </div>
+          <button type="button" className="btn btn--outline"
+              onClick=${function () { navigate("write"); }}>
+            ${t("banner.cta")}
+          </button>
         </div>
 
-        ${loading
-          ? html`<div className="empty-state"><span className="empty-state__emoji">🍲</span>Loading…</div>`
-          : visible.length === 0
-            ? html`<div className="empty-state">
-                <span className="empty-state__emoji">🔍</span>
-                <strong style=${{ fontFamily: "var(--font-heading)" }}>${t("search.empty.title")}</strong>
-                <p>${t("search.empty.body")}</p>
-              </div>`
-            : html`<div className="recipe-grid">
-                ${visible.map(function (r) {
-                  return html`<${LMC.ui.RecipeCard} key=${r.id} recipe=${r} t=${t} lang=${tl.lang}
-                      saved=${savedIds.indexOf(r.id) !== -1}
-                      onToggleSave=${toggleSave}
-                      onOpen=${function (id) { navigate("detail", String(id)); }} />`;
+        ${popularSearches.length
+          ? html`<section className="section">
+              <div className="section__head">
+                <div>
+                  <h2 className="section__title">${t("home.popularSearches")}</h2>
+                </div>
+                <span className="section__meta">${t("home.popularSearches.meta")}</span>
+              </div>
+              <div className="category-grid">
+                ${popularSearches.map(function (c) {
+                  return html`<button key=${c.name} type="button" className="category-tile"
+                      onClick=${function () {
+                        setQuery(c.name);
+                        setSort("all");
+                      }}>
+                    <img src=${c.image} alt=${c.name} loading="lazy" />
+                    <span className="category-tile__label">${c.name}</span>
+                  </button>`;
                 })}
-              </div>`}
+              </div>
+            </section>`
+          : null}
+
+        <section className="section">
+          <div className="section__head">
+            <div>
+              <h2 className="section__title">${t("home.latest")}</h2>
+              <span className="section__meta">${t("home.latest.meta", { n: visible.length })}</span>
+            </div>
+            <div className="filter-row" style=${{ margin: 0 }}>
+              ${filters.map(function (f) {
+                return html`<button key=${f.id} type="button" className="filter-chip"
+                    aria-pressed=${sort === f.id ? "true" : "false"}
+                    onClick=${function () { setSort(f.id); }}>${f.label}</button>`;
+              })}
+            </div>
+          </div>
+
+          <${Grid} items=${visible} loading=${loading} />
+        </section>
       </div>`;
     }
 
+    /* --- saved / liked / popular --- */
+    function CollectionView(props) {
+      var items = props.kind === "liked" ? byId(likeIds)
+        : props.kind === "saved" ? byId(savedIds)
+        : recipes.slice().sort(function (a, b) { return (b.likes || 0) - (a.likes || 0); });
+
+      var title = props.kind === "liked" ? t("page.liked.title")
+        : props.kind === "saved" ? t("page.saved.title")
+        : t("page.popular.title");
+      var empty = props.kind === "liked" ? t("page.liked.empty")
+        : props.kind === "saved" ? t("page.saved.empty")
+        : t("page.popular.empty");
+
+      return html`<div>
+        <h1 className="page__title">${title}</h1>
+        <p className="page__subtitle">${t("home.latest.meta", { n: items.length })}</p>
+        <${Grid} items=${items} loading=${loading} emptyTitle=${empty} emptyBody=${empty} />
+      </div>`;
+    }
+
+    /* --- categories --- */
+    function CategoriesView() {
+      return html`<div>
+        <h1 className="page__title">${t("page.categories.title")}</h1>
+        <p className="page__subtitle">${t("home.latest.meta", { n: categories.length })}</p>
+        ${categories.length === 0
+          ? html`<div className="empty-state"><p>${t("page.categories.empty")}</p></div>`
+          : html`<div className="category-grid">
+              ${categories.map(function (c) {
+                return html`<button key=${c.name} type="button" className="category-tile"
+                    onClick=${function () { setQuery(c.name); setSort("all"); navigate("home"); }}>
+                  <img src=${c.image} alt=${c.name} loading="lazy" />
+                  <span className="category-tile__label">${c.name} (${c.count})</span>
+                </button>`;
+              })}
+            </div>`}
+      </div>`;
+    }
+
+    /* --- activity --- */
+    function ActivityView() {
+      var recent = recipes.slice(0, 5).map(function (r) {
+        return html`<article className="comment" key=${r.id}>
+          <span className="avatar" aria-hidden="true">${(r.author || "?").charAt(0)}</span>
+          <div className="comment__body">
+            <div className="comment__head">
+              <span className="comment__author">${r.author}</span>
+              <span className="comment__time">${t("home.latest")}</span>
+            </div>
+            <p className="comment__content">${t("card.by", { name: r.author })} — ${r.title}</p>
+          </div>
+        </article>`;
+      });
+
+      return html`<div>
+        <h1 className="page__title">${t("page.activity.title")}</h1>
+        <p className="page__subtitle">${t("home.latest.meta", { n: recent.length })}</p>
+        ${recent.length === 0
+          ? html`<div className="empty-state"><p>${t("page.activity.empty")}</p></div>`
+          : html`<div className="comment-list">${recent}</div>`}
+      </div>`;
+    }
+
+    /* --- detail --- */
     function DetailRoute() {
-      var id = route.id;
-      var recipe = recipes.find(function (r) { return String(r.id) === String(id); });
+      var recipe = recipes.find(function (r) { return String(r.id) === String(route.id); });
       if (!recipe) {
         return html`<div className="empty-state" style=${{ marginTop: "2rem" }}>
-          <span className="empty-state__emoji">🍽️</span>
-          <p>${t("search.empty.title")}</p>
+          <strong>${t("search.empty.title")}</strong>
           <button type="button" className="btn btn--outline btn--sm"
-              style=${{ marginTop: "0.8rem" }}
+              style=${{ marginTop: "1rem" }}
               onClick=${function () { navigate("home"); }}>${t("detail.back")}</button>
         </div>`;
       }
@@ -275,36 +392,90 @@
         toast=${showToast} />`;
     }
 
+    function Body() {
+      if (route.name === "home") return html`<${HomeView} />`;
+      if (route.name === "detail") return html`<${DetailRoute} />`;
+      if (route.name === "write") {
+        return html`<${LMC.ui.WriteRecipeForm} t=${t} onCreate=${createRecipe}
+            user=${user} onRequestAuth=${function () { setAuthOpen(true); }} />`;
+      }
+      if (route.name === "profile") {
+        return html`<${LMC.ui.ProfilePanel} t=${t} user=${profile || user} stats=${counts}
+            onEditProfile=${function () { navigate("profile-edit"); }}
+            onAuth=${function () { setAuthOpen(true); }} onSignOut=${signOut} />`;
+      }
+      if (route.name === "profile-edit") {
+        if (!user) {
+          return html`<div className="empty-state">
+            <strong>${t("auth.signin")}</strong>
+            <p>${t("profile.guest.note")}</p>
+          </div>`;
+        }
+        return html`<${LMC.ui.ProfileEditForm}
+            t=${t}
+            userId=${user.id}
+            profile=${profile || user}
+            onCancel=${function () { navigate("profile"); }}
+            toast=${showToast}
+            onSaved=${async function (updated) {
+              if (updated) setProfile(updated);
+              await refreshUser();
+            }} />`;
+      }
+      if (route.name === "saved") return html`<${CollectionView} kind="saved" />`;
+      if (route.name === "liked") return html`<${CollectionView} kind="liked" />`;
+      if (route.name === "popular") return html`<${CollectionView} kind="popular" />`;
+      if (route.name === "categories") return html`<${CategoriesView} />`;
+      if (route.name === "activity") return html`<${ActivityView} />`;
+      return html`<${HomeView} />`;
+    }
+
     return html`<div className="app-shell">
-      <${LMC.ui.Header}
-        t=${t}
-        user=${user}
-        activeTab=${route.name === "detail" ? "home" : route.name}
-        onNavigate=${navigate}
-        onRequestAuth=${function () { setAuthOpen(true); }}
-        theme=${tl.theme} setTheme=${tl.setTheme}
-        lang=${tl.lang} setLang=${tl.setLang}
-        effectiveTheme=${tl.effectiveTheme} />
+      <div className="layout" data-collapsed=${collapsed ? "true" : "false"}>
+        <${LMC.ui.Sidebar}
+          t=${t}
+          activeTab=${route.name}
+          counts=${counts}
+          mobileOpen=${mobileOpen}
+          onNavigate=${navigate}
+          onToggleCollapse=${setCollapsed}
+          onCloseMobile=${function () { setMobileOpen(false); }} />
 
-      <main className="main">
-        <div className="container">
-          ${route.name === "home" ? html`<${HomeView} />` : null}
-          ${route.name === "detail" ? html`<${DetailRoute} />` : null}
-          ${route.name === "write" ? html`<${LMC.ui.WriteRecipeForm} t=${t} onCreate=${createRecipe}
-              user=${user} onRequestAuth=${function () { setAuthOpen(true); }} />` : null}
-          ${route.name === "profile" ? html`<${LMC.ui.ProfilePanel} t=${t} user=${user} stats=${stats}
-              onAuth=${function () { setAuthOpen(true); }} onSignOut=${signOut} />` : null}
+        <div className="main-column">
+          <${LMC.ui.Topbar}
+            t=${t}
+            user=${user}
+            query=${query}
+            onSearch=${function (value) {
+              setQuery(value);
+              if (route.name !== "home") setRoute({ name: "home", id: null });
+            }}
+            onNavigate=${navigate}
+            onSignOut=${signOut}
+            onRequestAuth=${function () { setAuthOpen(true); }}
+            onToggleMobile=${function () { setMobileOpen(function (v) { return !v; }); }}
+            theme=${tl.theme} setTheme=${tl.setTheme}
+            lang=${tl.lang} setLang=${tl.setLang}
+            effectiveTheme=${tl.effectiveTheme} />
+
+          <main className="content">
+            <div className="container page">
+              <${Body} />
+            </div>
+          </main>
+
+          <${LMC.ui.Footer} t=${t} />
         </div>
-      </main>
+      </div>
 
-      <${LMC.ui.Footer} t=${t} />
       <${LMC.ui.Toast} message=${toast} />
       ${authOpen ? html`<${LMC.ui.AuthModal} t=${t}
           onClose=${function () { setAuthOpen(false); }}
           onSuccess=${async function () {
             setAuthOpen(false);
             await refreshUser();
-            showToast(t("auth.signed.in.as", { name: (await LMC.api.auth.getUser()).data?.username || "" }));
+            var u = await LMC.api.auth.getUser();
+            showToast(t("auth.signed.in.as", { name: (u.data && u.data.username) || "" }));
           }} />` : null}
     </div>`;
   }
