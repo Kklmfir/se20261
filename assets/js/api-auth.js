@@ -73,9 +73,9 @@
    */
   var providerCache = null;
 
-  async function providers() {
+  async function providers(force) {
     if (db.isDemo) return { data: { google: true, email: true }, error: null };
-    if (providerCache) return { data: providerCache, error: null };
+    if (providerCache && !force) return { data: providerCache, error: null };
 
     try {
       var res = await fetch(
@@ -333,6 +333,30 @@
     return { data: { redirected: true, url: res.data.url }, error: null };
   }
 
+  /**
+   * After any sign-in, decide whether the account still needs a password.
+   * A Google-first account has none, so the caller opens the "set a
+   * password" screen. Safe to call on every SIGNED_IN event: it only
+   * returns needsPassword for a Google account with no hash.
+   *
+   * No redirect marker is used, because Supabase only honours a
+   * `redirectTo` that matches the project's Site URL / allow list —
+   * a custom query string would be silently dropped.
+   */
+  async function needsPassword(u) {
+    if (db.isDemo || !u) return { needsPassword: false, email: "" };
+    if (u.app_metadata && u.app_metadata.provider !== "google") {
+      return { needsPassword: false, email: u.email || "" };
+    }
+    try {
+      var has = await client.rpc("has_password", { p_user_id: u.id });
+      return { needsPassword: has.data !== true, email: u.email || "" };
+    } catch (e) {
+      /* has_password missing (schema.sql not applied yet): do not block. */
+      return { needsPassword: false, email: u.email || "" };
+    }
+  }
+
   /** Give a Google-first account its first password. */
   async function setInitialPassword(email, code, newPassword) {
     if (db.isDemo) {
@@ -498,6 +522,7 @@
   window.LMC.api = window.LMC.api || {};
   window.LMC.api.auth = {
     providers: providers,
+    needsPassword: needsPassword,
     getUser: getUser,
     getProfile: getProfile,
     updateProfile: updateProfile,

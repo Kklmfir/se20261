@@ -608,8 +608,9 @@
      ============================================================ */
   function AuthModal(props) {
     var t = props.t;
-    var [screen, setScreen] = useState("in");
-    var [email, setEmail] = useState("");
+    var seed = props.seed || null;
+    var [screen, setScreen] = useState(seed && seed.screen ? seed.screen : "in");
+    var [email, setEmail] = useState(seed && seed.email ? seed.email : "");
     var [password, setPassword] = useState("");
     var [username, setUsername] = useState("");
     var [code, setCode] = useState("");
@@ -624,10 +625,13 @@
     var isSignup = screen === "up";
     /* True while the code screen belongs to a registration (purpose "signup")
        rather than a sign-in (purpose "signin"). */
-    var [signupFlow, setSignupFlow] = useState(false);
+    var [signupFlow, setSignupFlow] = useState(seed && seed.screen === "set");
     /* Which providers the project has enabled. Google is hidden until it is
-       actually on, so nobody meets "Unsupported provider". */
+       actually on, so nobody meets "Unsupported provider". Re-checked every
+       time the modal opens, because the owner may flip it on in the
+       dashboard while the tab is still open. */
     var [providers, setProviders] = useState(null);
+    var providerKey = props.providerKey;
     /* hCaptcha token, or "" when captcha is off / not solved yet. */
     var [captchaToken, setCaptchaToken] = useState("");
     var captchaRef = useRef(null);
@@ -635,10 +639,10 @@
     var captchaOn = !!(window.LMC.captcha && window.LMC.captcha.enabled());
 
     useEffect(function () {
-      LMC.api.auth.providers().then(function (res) {
+      LMC.api.auth.providers(true).then(function (res) {
         setProviders(res.data || { google: false, email: true });
       });
-    }, []);
+    }, [providerKey]);
 
     /* Render the captcha widget whenever a screen that mutates auth is
        showing. Solved tokens are single-use, so a reset clears it. */

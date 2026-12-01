@@ -28,15 +28,31 @@
     var [user, setUser] = useState(null);
     var [profile, setProfile] = useState(null);
     var [authOpen, setAuthOpen] = useState(false);
+    /* Set when Google sends the browser back and a password is still
+       missing; the modal opens on the "set" screen with the email filled. */
+    var [authSeed, setAuthSeed] = useState(null);
 
     var refreshUser = useCallback(async function () {
       var res = await LMC.api.auth.getUser();
       setUser(res.data || null);
+      return res.data || null;
     }, []);
 
     useEffect(function () {
       refreshUser();
-      var unsub = LMC.api.auth.onChange(refreshUser);
+      var unsub = LMC.api.auth.onChange(function () {
+        refreshUser().then(function (u) {
+          /* A Google-first account arrives with no password. Ask for one
+             once, so the account is not left permanently password-less. */
+          if (!u) return;
+          LMC.api.auth.needsPassword(u).then(function (out) {
+            if (out && out.needsPassword) {
+              setAuthSeed({ email: out.email || "", screen: "set" });
+              setAuthOpen(true);
+            }
+          });
+        });
+      });
       return unsub;
     }, [refreshUser]);
 
@@ -487,9 +503,11 @@
 
       <${LMC.ui.Toast} message=${toast} />
       ${authOpen ? html`<${LMC.ui.AuthModal} t=${t}
-          onClose=${function () { setAuthOpen(false); }}
+          seed=${authSeed}
+          onClose=${function () { setAuthOpen(false); setAuthSeed(null); }}
           onSuccess=${async function () {
             setAuthOpen(false);
+            setAuthSeed(null);
             await refreshUser();
             var u = await LMC.api.auth.getUser();
             showToast(t("auth.signed.in.as", { name: (u.data && u.data.username) || "" }));
