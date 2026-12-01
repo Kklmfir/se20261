@@ -1,152 +1,440 @@
 /* ============================================================
    Let Me Cook — auth API
-   Supabase Auth (email + password) with a demo-mode session so
-   the whole authenticated UI is testable without credentials.
+   ------------------------------------------------------------
+   One surface for the whole login/register flow. Two backends:
+
+     Supabase  real auth + the SECURITY DEFINER functions in schema.sql
+     demo      window.LMC.authEngine, same semantics, local only
+
+   Passwords never live in this layer in clear text. The demo engine
+   hashes with PBKDF2-SHA256 (120k iterations); Supabase stores its
+   own bcrypt hashes and this file never sees them.
+
+   Flow summary
+     register       manual  -> account + signup code -> verify -> session
+                    google  -> account (no password) -> set password -> session
+     sign in        manual  -> password -> signin code -> session
+                    google  -> password OR signin code -> session
+     forgot         email -> reset code -> new password
+     change         current password -> new password
+                    (forgotten -> the forgot flow)
+     delete         password -> tombstone + orphan public content
    ============================================================ */
 (function () {
   "use strict";
 
   var db = window.LMC.db;
   var client = db.client;
+  var engine = window.LMC.authEngine;
+
+  function config() {
+    return window.LMC_CONFIG || {};
+  }
+
+  var PROFILE_FIELDS =
+    "id, username, email, role, avatar_url, bio, country, province, city, district, address, postal_code, auth_provider, email_verified";
+
+  var DEMO_DB_KEY = "lmc:demo-auth-v1";
 
   function delay(ms) {
-    return new Promise(function (r) { setTimeout(r, ms || 220); });
+    return new Promise(function (r) { setTimeout(r, ms || 200); });
   }
 
-  function demoUserFrom(email, username) {
-    var handle = username || String(email).split("@")[0];
-    return {
-      id: "demo-" + handle.toLowerCase().replace(/[^a-z0-9]/g, ""),
-      email: email,
-      username: handle,
-      role: "user",
-      is_demo: true,
-    };
+  function demoRaw() {
+    try {
+      return JSON.parse(localStorage.getItem(DEMO_DB_KEY) || "{}");
+    } catch (e) {
+      return {};
+    }
   }
 
+  function demoSaveRaw(raw) {
+    try {
+      localStorage.setItem(DEMO_DB_KEY, JSON.stringify(raw));
+    } catch (e) {}
+  }
+
+  function demoFindByEmail(email) {
+    var raw = demoRaw();
+    var want = String(email || "").trim().toLowerCase();
+    if (!raw.users) return null;
+    for (var i = 0; i < raw.users.length; i++) {
+      if (String(raw.users[i].email).toLowerCase() === want) return raw.users[i];
+    }
+    return null;
+  }
+
+  /* --------------------------------------------------- providers */
+  /**
+   * Which login providers the Supabase project actually has enabled.
+   * A disabled provider makes signInWithOAuth fail with a raw
+   * "Unsupported provider" message, so the UI asks first and hides
+   * the button instead of letting the user hit a dead end.
+   */
+  var providerCache = null;
+
+  async function providers() {
+    if (db.isDemo) return { data: { google: true, email: true }, error: null };
+    if (providerCache) return { data: providerCache, error: null };
+
+    try {
+      var res = await fetch(
+        (config().SUPABASE_URL || "").replace(/\/+$/, "") + "/auth/v1/settings",
+        { headers: { apikey: config().SUPABASE_ANON_KEY || "" } }
+      );
+      var json = await res.json();
+      providerCache = {
+        google: !!(json.external && json.external.google),
+        email: !!(json.external && json.external.email),
+      };
+      return { data: providerCache, error: null };
+    } catch (e) {
+      /* Unknown state: report nothing enabled rather than guessing. */
+      providerCache = { google: false, email: true };
+      return { data: providerCache, error: null };
+    }
+  }
+
+  /* ------------------------------------------------------ session */
   async function getUser() {
     if (db.isDemo) {
-      return { data: db.demo.readSession(), error: null };
+      return { data: engine.readSession(), error: null };
     }
+
     var res = await client.auth.getUser();
     var user = res.data ? res.data.user : null;
     if (!user) return { data: null, error: res.error || null };
 
-    // merge the profile row so callers get username/role too
-    var prof = await client
-      .from("profiles")
-      .select("username, role, avatar_url")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    var profile = prof.data;
+    var prof = await client.from("profiles").select(PROFILE_FIELDS).eq("id", user.id).maybeSingle();
 
     // Safety net: the handle_new_user trigger normally creates this row.
-    // If it is missing (trigger disabled, user created before the schema
-    // was applied), create it here so foreign keys never fail later.
-    if (!profile) {
+    if (!prof.data) {
       var base = (user.email || "cook").split("@")[0];
       var made = await client
         .from("profiles")
-        .insert({
-          id: user.id,
-          username: base,
-          email: user.email || "",
-          role: "user",
-        })
-        .select("username, role, avatar_url")
+        .insert({ id: user.id, username: base, email: user.email || "", role: "user" })
+        .select(PROFILE_FIELDS)
         .maybeSingle();
-      profile = made.data || { username: base, role: "user", avatar_url: null };
+      prof.data = made.data || { username: base, role: "user", avatar_url: null };
     }
 
     return {
-      data: {
-        id: user.id,
-        email: user.email,
-        username: profile.username,
-        role: profile.role,
-        avatar_url: profile.avatar_url,
-      },
+      data: Object.assign({ id: user.id, email: user.email }, prof.data),
       error: null,
     };
   }
 
-  async function signUp(email, password, username) {
-    if (db.isDemo) {
-      await delay();
-      if (!email || !password) {
-        return { data: null, error: { message: "Email and password are required." } };
-      }
-      if (String(password).length < 6) {
-        return { data: null, error: { message: "Password must be at least 6 characters." } };
-      }
-      var u = demoUserFrom(email, username);
-      db.demo.writeSession(u);
-      return { data: { user: u, needsConfirmation: false }, error: null };
-    }
-
-    var res = await client.auth.signUp({
-      email: email,
-      password: password,
-      options: { data: { username: username || undefined } },
-    });
-    if (res.error) return { data: null, error: res.error };
-
-    return {
-      data: {
-        user: res.data.user,
-        needsConfirmation: !!(res.data.user && !res.data.session),
-      },
-      error: null,
+  function onChange(callback) {
+    if (db.isDemo) return function () {};
+    var sub = client.auth.onAuthStateChange(function () { callback(); });
+    return function () {
+      if (sub && sub.data && sub.data.subscription) sub.data.subscription.unsubscribe();
     };
-  }
-
-  async function signIn(email, password) {
-    if (db.isDemo) {
-      await delay();
-      if (!email || !password) {
-        return { data: null, error: { message: "Email and password are required." } };
-      }
-      var u = demoUserFrom(email);
-      db.demo.writeSession(u);
-      return { data: { user: u }, error: null };
-    }
-
-    var res = await client.auth.signInWithPassword({ email: email, password: password });
-    if (res.error) return { data: null, error: res.error };
-    return { data: { user: res.data.user }, error: null };
   }
 
   async function signOut() {
     if (db.isDemo) {
-      db.demo.writeSession(null);
+      engine.writeSession(null);
       return { error: null };
     }
     var res = await client.auth.signOut();
     return { error: res.error || null };
   }
 
-  /** Subscribe to auth changes. Returns an unsubscribe function. */
-  function onChange(callback) {
-    if (db.isDemo) return function () {};
-    var sub = client.auth.onAuthStateChange(function (_event, _session) {
-      callback();
+  /* --------------------------------------------------- register */
+  /**
+   * Manual registration. Creates the account and issues an email code;
+   * the caller shows the code screen and then calls verifySignUp.
+   */
+  async function signUp(email, password, username, captchaToken) {
+    if (db.isDemo) {
+      await delay();
+      return engine.register(email, password, username);
+    }
+
+    // Burned address? Refuse before Supabase even tries.
+    var burned = await client.rpc("email_is_deleted", { p_email: email });
+    if (burned.data === true) {
+      return {
+        data: null,
+        error: {
+          message:
+            "This email belongs to a permanently deleted account and cannot be used again.",
+        },
+      };
+    }
+
+    var res = await client.auth.signUp({
+      email: email,
+      password: password,
+      options: {
+        data: { username: username || undefined },
+        emailRedirectTo: window.location.origin,
+        captchaToken: captchaToken || undefined,
+      },
     });
-    return function () {
-      if (sub && sub.data && sub.data.subscription) sub.data.subscription.unsubscribe();
+    if (res.error) return { data: null, error: res.error };
+
+    // Supabase sends its own confirmation mail; we also issue a code so the
+    // in-app code screen works without depending on the mail provider.
+    var code = null;
+    try {
+      var issued = await client.rpc("issue_auth_code", {
+        p_email: email,
+        p_purpose: "signup",
+      });
+      code = issued.data || null;
+    } catch (e) {}
+
+    return {
+      data: { user: res.data.user, code: code, needsConfirmation: !res.data.session },
+      error: null,
     };
   }
 
+  /** Finish registration by verifying the emailed code. */
+  async function verifySignUp(email, code, password) {
+    if (db.isDemo) {
+      await delay();
+      var ok = await engine.verifyCode(email, "signup", code);
+      if (!ok) {
+        return { error: { message: "The verification code is invalid or expired." } };
+      }
+
+      var target = demoFindByEmail(email);
+      if (!target) return { error: { message: "Account not found." } };
+
+      var raw = demoRaw();
+      target.email_verified = true;
+      demoSaveRaw(raw);
+
+      var pub = engine.publicUser(target);
+      engine.writeSession(pub);
+      return { data: pub, error: null };
+    }
+
+    var res = await client.rpc("verify_auth_code", {
+      p_email: email,
+      p_purpose: "signup",
+      p_code: code,
+    });
+    if (res.error) return { error: res.error };
+    if (res.data !== true) {
+      return { error: { message: "The verification code is invalid or expired." } };
+    }
+
+    // The code proved the address; now trade the password for a session.
+    var signInRes = await client.auth.signInWithPassword({ email: email, password: password });
+    if (signInRes.error) {
+      return {
+        data: null,
+        error: { message: "The code is valid. Please sign in with your password." },
+      };
+    }
+    return { data: { user: signInRes.data.user }, error: null };
+  }
+
+  /* ------------------------------------------------------ sign in */
+  /** Step 1: check the password, then demand an email code. */
+  async function signIn(email, password, captchaToken) {
+    if (db.isDemo) {
+      await delay();
+      return engine.signIn(email, password);
+    }
+
+    var res = await client.auth.signInWithPassword({
+      email: email,
+      password: password,
+      options: { captchaToken: captchaToken || undefined },
+    });
+    if (res.error) return { data: null, error: res.error };
+
+    var code = null;
+    try {
+      var issued = await client.rpc("issue_auth_code", { p_email: email, p_purpose: "signin" });
+      code = issued.data || null;
+    } catch (e) {}
+
+    // Keep the session: the code is a second factor, not a replacement.
+    return { data: { user: res.data.user, code: code, session: res.data.session }, error: null };
+  }
+
+  /** Step 2: verify the sign-in code. */
+  async function verifySignIn(email, code) {
+    if (db.isDemo) {
+      await delay();
+      var ok = await engine.verifyCode(email, "signin", code);
+      if (!ok) {
+        return { error: { message: "The verification code is invalid or expired." } };
+      }
+
+      var target = demoFindByEmail(email);
+      if (!target) return { error: { message: "Account not found." } };
+
+      var pub = engine.publicUser(target);
+      engine.writeSession(pub);
+      return { data: pub, error: null };
+    }
+
+    var res = await client.rpc("verify_auth_code", {
+      p_email: email,
+      p_purpose: "signin",
+      p_code: code,
+    });
+    if (res.error) return { error: res.error };
+    if (res.data !== true) {
+      return { error: { message: "The verification code is invalid or expired." } };
+    }
+
+    var got = await client.auth.getUser();
+    return { data: { user: got.data ? got.data.user : null }, error: null };
+  }
+
+  /* -------------------------------------------------- google SSO */
   /**
-   * Update the signed-in user's own profile.
-   *
-   * Location is optional as a whole, but when supplied the three
-   * primary fields are required: country, province, city.
-   * District, address and postal code are always optional.
+   * Google sign-in. A first-time Google user arrives with no password, so
+   * the caller shows the "set a password" screen (verified by a code).
    */
+  async function signInWithGoogle() {
+    if (db.isDemo) {
+      await delay();
+      // Demo has no OAuth, so use a fixed Google identity to exercise the branch.
+      var demo = await engine.signInWithGoogle("almer.google@gmail.com", "almer");
+      if (demo.error) return demo;
+      return {
+        data: {
+          email: "almer.google@gmail.com",
+          user: demo.data.user,
+          needsPassword: demo.data.needsPassword,
+          code: demo.data.code,
+        },
+        error: null,
+      };
+    }
+
+    /* Ask the project first: a disabled provider otherwise surfaces as
+       "Unsupported provider: google", which tells the user nothing. */
+    var avail = await providers();
+    if (avail.data && !avail.data.google) {
+      return {
+        error: {
+          message:
+            "Google sign-in is not enabled for this project yet. " +
+            "Ask the owner to turn it on in Supabase → Authentication → Providers → Google.",
+        },
+      };
+    }
+
+    var res = await client.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin },
+    });
+    if (res.error) return { error: res.error };
+    return { data: { redirected: true, url: res.data.url }, error: null };
+  }
+
+  /** Give a Google-first account its first password. */
+  async function setInitialPassword(email, code, newPassword) {
+    if (db.isDemo) {
+      await delay();
+      return engine.setPassword(email, code, newPassword);
+    }
+
+    var res = await client.rpc("reset_my_password", {
+      p_email: email,
+      p_code: code,
+      p_new: newPassword,
+    });
+    if (res.error) return { error: res.error };
+
+    var signInRes = await client.auth.signInWithPassword({ email: email, password: newPassword });
+    if (signInRes.error) return { data: { set: true }, error: null };
+    return { data: { user: signInRes.data.user, set: true }, error: null };
+  }
+
+  /* ------------------------------------------------ forgot password */
+  async function requestPasswordReset(email, captchaToken) {
+    if (db.isDemo) {
+      await delay();
+      if (engine.isEmailDeleted(email)) {
+        return {
+          error: { message: "This email belongs to a permanently deleted account." },
+        };
+      }
+      var code = await engine.issueCode(email, "reset");
+      return { data: { code: code }, error: null };
+    }
+
+    var burned = await client.rpc("email_is_deleted", { p_email: email });
+    if (burned.data === true) {
+      return {
+        error: { message: "This email belongs to a permanently deleted account." },
+      };
+    }
+
+    var issued = await client.rpc("issue_auth_code", { p_email: email, p_purpose: "reset" });
+    if (issued.error) return { error: issued.error };
+
+    // Supabase's own reset mail is the primary channel in production.
+    await client.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin + "/?reset=1",
+      captchaToken: captchaToken || undefined,
+    });
+
+    return { data: { code: issued.data || null }, error: null };
+  }
+
+  async function confirmPasswordReset(email, code, newPassword) {
+    if (db.isDemo) {
+      await delay();
+      return engine.resetPassword(email, code, newPassword);
+    }
+
+    var res = await client.rpc("reset_my_password", {
+      p_email: email,
+      p_code: code,
+      p_new: newPassword,
+    });
+    if (res.error) return { error: res.error };
+    return { data: { reset: true }, error: null };
+  }
+
+  /* ----------------------------------------------- change password */
+  async function changePassword(userId, current, next) {
+    if (db.isDemo) {
+      await delay();
+      return engine.changePassword(userId, current, next);
+    }
+
+    var res = await client.rpc("change_my_password", {
+      p_current: current,
+      p_new: next,
+    });
+    if (res.error) return { error: res.error };
+    return { data: res.data, error: null };
+  }
+
+  async function hasPassword(userId) {
+    if (db.isDemo) return { data: engine.hasPassword(userId), error: null };
+    var res = await client.rpc("has_password", { p_user_id: userId });
+    return { data: res.data === true, error: null };
+  }
+
+  /* ------------------------------------------------------- profile */
+  async function getProfile(userId) {
+    if (db.isDemo) {
+      return { data: engine.getProfile(userId), error: null };
+    }
+    var res = await client.from("profiles").select(PROFILE_FIELDS).eq("id", userId).maybeSingle();
+    return { data: res.data || null, error: res.error };
+  }
+
   async function updateProfile(userId, patch) {
     var clean = {};
-    var fields = ["username", "email", "bio", "country", "province", "city", "district", "address", "postal_code"];
+    var fields = [
+      "username", "email", "bio", "country", "province", "city",
+      "district", "address", "postal_code",
+    ];
 
     fields.forEach(function (key) {
       if (patch[key] === undefined) return;
@@ -171,49 +459,59 @@
     }
 
     if (db.isDemo) {
-      var session = db.demo.readSession() || {};
-      var merged = Object.assign({}, session, clean, { id: userId });
-      db.demo.writeSession(merged);
-      return { data: merged, error: null, demo: true };
+      return engine.updateProfile(userId, clean);
     }
 
-    var res = await client
-      .from("profiles")
-      .update(clean)
-      .eq("id", userId)
-      .select("id, username, email, role, avatar_url, bio, country, province, city, district, address, postal_code")
-      .single();
-
+    var res = await client.from("profiles").update(clean).eq("id", userId).select(PROFILE_FIELDS).single();
     if (res.error) return { data: null, error: res.error };
 
-    // keep the auth email in sync so the two never drift
     if (clean.email) {
       await client.auth.updateUser({ email: clean.email });
     }
+    return { data: res.data, error: null };
+  }
+
+  /* ------------------------------------------------------ deletion */
+  /**
+   * Permanently delete the account, now. Option C:
+   *   recipes/comments survive with a NULL author, personal data does not.
+   */
+  async function deleteAccount(userId, password) {
+    if (db.isDemo) {
+      await delay(320);
+      return engine.deleteAccount(userId, password);
+    }
+
+    var res = await client.rpc("delete_my_account", {
+      p_password: password === undefined ? null : password,
+    });
+    if (res.error) return { error: res.error };
+
+    // Local trace must go too, whatever the server did.
+    try {
+      localStorage.removeItem("lmc:demo-session");
+    } catch (e) {}
 
     return { data: res.data, error: null };
   }
 
-  /** Read the current user's full profile row. */
-  async function getProfile(userId) {
-    if (db.isDemo) {
-      return { data: db.demo.readSession() || null, error: null };
-    }
-    var res = await client
-      .from("profiles")
-      .select("id, username, email, role, avatar_url, bio, country, province, city, district, address, postal_code")
-      .eq("id", userId)
-      .maybeSingle();
-    return { data: res.data || null, error: res.error };
-  }
-
   window.LMC.api = window.LMC.api || {};
   window.LMC.api.auth = {
+    providers: providers,
     getUser: getUser,
     getProfile: getProfile,
     updateProfile: updateProfile,
     signUp: signUp,
+    verifySignUp: verifySignUp,
     signIn: signIn,
+    verifySignIn: verifySignIn,
+    signInWithGoogle: signInWithGoogle,
+    setInitialPassword: setInitialPassword,
+    requestPasswordReset: requestPasswordReset,
+    confirmPasswordReset: confirmPasswordReset,
+    changePassword: changePassword,
+    hasPassword: hasPassword,
+    deleteAccount: deleteAccount,
     signOut: signOut,
     onChange: onChange,
   };

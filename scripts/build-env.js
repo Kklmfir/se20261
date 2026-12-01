@@ -166,6 +166,7 @@ function renderConfig(cfg) {
     "  SUPABASE_URL: " + JSON.stringify(cfg.url) + ",",
     "  SUPABASE_ANON_KEY: " + JSON.stringify(cfg.key) + ",",
     "  STORAGE_BUCKET: " + JSON.stringify(cfg.bucket) + ",",
+    "  HCAPTCHA_SITE_KEY: " + JSON.stringify(cfg.captcha || "") + ",",
     "};",
     "",
   ].join("\n");
@@ -244,6 +245,19 @@ function main() {
   /* ---- bucket ---- */
   const bucket = env.SUPABASE_STORAGE_BUCKET || DEFAULT_BUCKET;
 
+  /* ---- hCaptcha site key (optional) ---- */
+  /* The site key is public by design and safe in a browser. The matching
+     SECRET key belongs in Supabase -> Authentication -> Settings -> Captcha
+     and must never be placed in .env or this config. */
+  let captcha = (env.HCAPTCHA_SITE_KEY || "").trim();
+  if (/your-?site-?key|xxxx/i.test(captcha) || /^<.*>$/.test(captcha)) {
+    warnings.push("HCAPTCHA_SITE_KEY is still the template placeholder");
+    captcha = "";
+  }
+  if (captcha && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(captcha)) {
+    warnings.push("HCAPTCHA_SITE_KEY does not look like a hCaptcha site key (UUID)");
+  }
+
   /* ---- report ---- */
   warnings.forEach(function (w) { console.warn("warning: " + w); });
   problems.forEach(function (p) { console.error("error:   " + p); });
@@ -252,12 +266,18 @@ function main() {
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
   fs.writeFileSync(
     OUT_PATH,
-    renderConfig({ url: usable ? url : "", key: usable ? key : "", bucket: bucket }),
+    renderConfig({
+      url: usable ? url : "",
+      key: usable ? key : "",
+      bucket: bucket,
+      captcha: captcha,
+    }),
     "utf8"
   );
 
   const mode = usable ? "supabase" : "demo";
   console.log("wrote " + path.relative(ROOT, OUT_PATH) + "  (mode: " + mode + ", key: " + usedKind + ")");
+  console.log("       captcha: " + (captcha ? "enabled" : "off (no HCAPTCHA_SITE_KEY)"));
   if (!usable) {
     console.log("       the application will start in demo mode until the values above are fixed");
   }

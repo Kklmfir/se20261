@@ -10,6 +10,7 @@
   var html = window.htm.bind(React.createElement);
   var useState = React.useState;
   var useEffect = React.useEffect;
+  var useRef = React.useRef;
 
   /* ---------------------------------------------------------- Icons */
   var ICON_PATHS = {
@@ -43,6 +44,7 @@
     book: html`<path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2V5Z"></path><path d="M8 3v18"></path>`,
     tag: html`<path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9-9-9Z"></path><circle cx="8" cy="8" r="1.4"></circle>`,
     utensils: html`<path d="M5 3v7a2 2 0 0 0 4 0V3M7 10v11"></path><path d="M17 3c-1.5 1.5-2 3-2 5s.5 3 2 3 2-1 2-3-.5-3.5-2-5ZM17 11v10"></path>`,
+    google: html`<path d="M21 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.1a4.4 4.4 0 0 1-1.9 2.9v2.4h3.1c1.8-1.7 2.7-4.1 2.7-7.2Z" fill="currentColor" stroke="none"></path><path d="M12 21c2.4 0 4.4-.8 5.9-2.2l-3.1-2.4c-.9.6-2 .9-3.2.9-2.5 0-4.6-1.7-5.4-4H3v2.5A9 9 0 0 0 12 21Z" fill="currentColor" stroke="none" opacity=".8"></path><path d="M6.6 13.3a5.4 5.4 0 0 1 0-3.2V7.6H3a9 9 0 0 0 0 8.2l3.6-2.5Z" fill="currentColor" stroke="none" opacity=".6"></path><path d="M12 6.4c1.3 0 2.5.5 3.4 1.3l2.6-2.5A8.6 8.6 0 0 0 12 3a9 9 0 0 0-7.6 4.2l3.6 2.7A5.8 5.8 0 0 1 12 6.4Z" fill="currentColor" stroke="none"></path>`,
   };
 
   function Icon(props) {
@@ -593,15 +595,65 @@
   }
 
   /* ------------------------------------------------------------ Auth modal */
+  /* ============================================================
+     AuthModal — the full sign-in / sign-up / recovery flow.
+
+     Screens (props.t drives every string):
+       in      email + password          -> code -> session
+       up      username + email + pw     -> code -> session
+       google  first time: no password   -> code -> set password
+               returning: password OR code -> session
+       forgot  email                      -> code -> new password
+       set     new password (Google-first) -> session
+     ============================================================ */
   function AuthModal(props) {
     var t = props.t;
-    var [mode, setMode] = useState("in");
+    var [screen, setScreen] = useState("in");
     var [email, setEmail] = useState("");
     var [password, setPassword] = useState("");
     var [username, setUsername] = useState("");
+    var [code, setCode] = useState("");
     var [busy, setBusy] = useState(false);
     var [error, setError] = useState("");
     var [notice, setNotice] = useState("");
+    /* In demo mode the code is returned by the API instead of mailed, so we
+       can show it. In production this stays empty and the email is real. */
+    var [demoCode, setDemoCode] = useState("");
+
+    var isCodeScreen = screen === "code" || screen === "reset";
+    var isSignup = screen === "up";
+    /* True while the code screen belongs to a registration (purpose "signup")
+       rather than a sign-in (purpose "signin"). */
+    var [signupFlow, setSignupFlow] = useState(false);
+    /* Which providers the project has enabled. Google is hidden until it is
+       actually on, so nobody meets "Unsupported provider". */
+    var [providers, setProviders] = useState(null);
+    /* hCaptcha token, or "" when captcha is off / not solved yet. */
+    var [captchaToken, setCaptchaToken] = useState("");
+    var captchaRef = useRef(null);
+    var captchaBox = useRef(null);
+    var captchaOn = !!(window.LMC.captcha && window.LMC.captcha.enabled());
+
+    useEffect(function () {
+      LMC.api.auth.providers().then(function (res) {
+        setProviders(res.data || { google: false, email: true });
+      });
+    }, []);
+
+    /* Render the captcha widget whenever a screen that mutates auth is
+       showing. Solved tokens are single-use, so a reset clears it. */
+    useEffect(function () {
+      if (!captchaOn || !captchaBox.current || !window.LMC.captcha) return;
+      var node = captchaBox.current;
+      node.innerHTML = "";
+      captchaRef.current = window.LMC.captcha.render(node, function (token) {
+        setCaptchaToken(token || "");
+      });
+      return function () {
+        if (captchaRef.current && captchaRef.current.remove) captchaRef.current.remove();
+        captchaRef.current = null;
+      };
+    }, [screen, captchaOn]);
 
     useEffect(function () {
       function onKey(e) { if (e.key === "Escape") props.onClose(); }
@@ -609,87 +661,307 @@
       return function () { document.removeEventListener("keydown", onKey); };
     }, [props.onClose]);
 
+    function clearMsg() { setError(""); setNotice(""); setDemoCode(""); }
+
+    /* Solved captcha tokens are single use: drop it after each submit. */
+    function spendCaptcha() {
+      setCaptchaToken("");
+      if (captchaRef.current && captchaRef.current.reset) captchaRef.current.reset();
+    }
+
+    function go(next) {
+      clearMsg();
+      setCode("");
+      setPassword("");
+      spendCaptcha();
+      if (next === "in" || next === "up") setSignupFlow(next === "up");
+      setScreen(next);
+    }
+
+    /* Every successful path ends here. */
+    function finish() { props.onSuccess(); }
+
     async function submit(e) {
       if (e) e.preventDefault();
-      setError("");
-      setNotice("");
+      clearMsg();
+      /* Captcha is the gate for anything that creates or mutates auth. */
+      if (captchaOn && !captchaToken) {
+        setError(t("auth.captcha.required"));
+        return;
+      }
       setBusy(true);
       try {
-        if (mode === "in") {
-          var res = await LMC.api.auth.signIn(email, password);
+        /* ---- email + password (sign in) ---- */
+        if (screen === "in") {
+          var res = await LMC.api.auth.signIn(email, password, captchaToken);
           if (res.error) { setError(res.error.message || t("toast.error")); return; }
-          props.onSuccess();
-        } else {
-          var up = await LMC.api.auth.signUp(email, password, username);
+          setSignupFlow(false);
+          spendCaptcha();
+          setDemoCode(res.data && res.data.code ? res.data.code : "");
+          setNotice(t("auth.code.sub", { email: email }));
+          setScreen("code");
+          return;
+        }
+
+        /* ---- register ---- */
+        if (screen === "up") {
+          var up = await LMC.api.auth.signUp(email, password, username, captchaToken);
           if (up.error) { setError(up.error.message || t("toast.error")); return; }
-          if (up.data && up.data.needsConfirmation) {
-            setNotice(t("auth.confirm"));
-            setMode("in");
-          } else {
-            props.onSuccess();
-          }
+          setSignupFlow(true);
+          spendCaptcha();
+          setDemoCode(up.data && up.data.code ? up.data.code : "");
+          setNotice(t("auth.code.sub", { email: email }));
+          setScreen("code");
+          return;
+        }
+
+        /* ---- verify the sign-in / sign-up code ---- */
+        if (screen === "code") {
+          /* A registration code has purpose "signup"; a sign-in code has
+             purpose "signin". The screen does not know which, so try the
+             one that matches how we got here. */
+          var vr = signupFlow
+            ? await LMC.api.auth.verifySignUp(email, code, password)
+            : await LMC.api.auth.verifySignIn(email, code);
+          if (vr.error) { setError(t("auth.code.invalid")); return; }
+          finish();
+          return;
+        }
+
+        /* ---- Google, first time: set the initial password ---- */
+        if (screen === "set") {
+          var sp = await LMC.api.auth.setInitialPassword(email, code, password);
+          if (sp.error) { setError(sp.error.message || t("toast.error")); return; }
+          finish();
+          return;
+        }
+
+        /* ---- forgot: ask for a reset code ---- */
+        if (screen === "forgot") {
+          var rp = await LMC.api.auth.requestPasswordReset(email, captchaToken);
+          if (rp.error) { setError(rp.error.message || t("toast.error")); return; }
+          spendCaptcha();
+          setDemoCode(rp.data && rp.data.code ? rp.data.code : "");
+          setNotice(t("auth.code.sub", { email: email }));
+          setScreen("reset");
+          return;
+        }
+
+        /* ---- reset: code + new password ---- */
+        if (screen === "reset") {
+          var cp = await LMC.api.auth.confirmPasswordReset(email, code, password);
+          if (cp.error) { setError(cp.error.message || t("toast.error")); return; }
+          setNotice(t("auth.reset.done"));
+          go("in");
+          return;
         }
       } finally {
         setBusy(false);
       }
     }
 
+    /* Google: demo has no OAuth, so ask for the email it would return. */
+    async function doGoogle() {
+      clearMsg();
+      setBusy(true);
+      try {
+        var g = await LMC.api.auth.signInWithGoogle();
+        if (g.error) { setError(g.error.message || t("toast.error")); return; }
+        if (g.data && g.data.redirected) return; /* real OAuth is navigating */
+        var mail = g.data && g.data.email ? g.data.email : "";
+        var needs = g.data && g.data.needsPassword;
+        setEmail(mail);
+        setDemoCode(g.data && g.data.code ? g.data.code : "");
+        if (needs) {
+          setNotice(t("auth.set.sub"));
+          setSignupFlow(true); /* the Google code is a "signup" purpose code */
+          setScreen("set");
+        } else {
+          setSignupFlow(false);
+          setNotice(t("auth.code.sub", { email: mail }));
+          setScreen("code");
+        }
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function resend() {
+      clearMsg();
+      setBusy(true);
+      try {
+        if (screen === "reset") {
+          var rp = await LMC.api.auth.requestPasswordReset(email);
+          if (rp.error) { setError(rp.error.message || t("toast.error")); return; }
+          setDemoCode(rp.data && rp.data.code ? rp.data.code : "");
+        } else if (screen === "set") {
+          /* The Google first-password code has purpose "signup". */
+          var gs = await LMC.api.auth.signInWithGoogle();
+          if (gs.error) { setError(gs.error.message || t("toast.error")); return; }
+          setDemoCode(gs.data && gs.data.code ? gs.data.code : "");
+          setSignupFlow(true);
+        } else {
+          /* re-issue for sign-in by replaying the password step */
+          var rs = await LMC.api.auth.signIn(email, password);
+          if (rs.error) { setError(rs.error.message || t("toast.error")); return; }
+          setSignupFlow(false);
+          setDemoCode(rs.data && rs.data.code ? rs.data.code : "");
+        }
+        setNotice(t("auth.code.resent"));
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    var title = {
+      in: t("auth.title.in"), up: t("auth.title.up"), code: t("auth.code.title"),
+      set: t("auth.set.title"), forgot: t("auth.forgot.title"),
+      reset: t("auth.reset.title"),
+    }[screen] || t("auth.title.in");
+
+    var sub = {
+      in: t("auth.sub.in"), up: t("auth.sub.up"),
+      code: t("auth.code.sub", { email: email }),
+      set: t("auth.set.sub"), forgot: t("auth.forgot.sub"),
+      reset: t("auth.reset.sub"),
+    }[screen] || "";
+
     return html`<div className="modal-backdrop" onMouseDown=${function (e) {
         if (e.target === e.currentTarget) props.onClose();
       }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label=${t("auth.signin")}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label=${title}>
         <div className="modal__head">
           <div>
-            <h2 className="modal__title">${mode === "in" ? t("auth.title.in") : t("auth.title.up")}</h2>
-            <p className="modal__sub">${mode === "in" ? t("auth.sub.in") : t("auth.sub.up")}</p>
+            <h2 className="modal__title">${title}</h2>
+            ${sub ? html`<p className="modal__sub">${sub}</p>` : null}
           </div>
           <button type="button" className="modal__close" aria-label=${t("settings.title")}
               onClick=${props.onClose}><${Icon} name="close" size=${16} /></button>
         </div>
 
-        <div className="tabs-switch" role="group">
-          <button type="button" className="tabs-switch__btn"
-              aria-pressed=${mode === "in" ? "true" : "false"}
-              onClick=${function () { setMode("in"); setError(""); setNotice(""); }}>${t("auth.signin")}</button>
-          <button type="button" className="tabs-switch__btn"
-              aria-pressed=${mode === "up" ? "true" : "false"}
-              onClick=${function () { setMode("up"); setError(""); setNotice(""); }}>${t("auth.signup")}</button>
-        </div>
+        ${screen === "in" || screen === "up"
+          ? html`<div className="tabs-switch" role="group">
+              <button type="button" className="tabs-switch__btn"
+                  aria-pressed=${screen === "in" ? "true" : "false"}
+                  onClick=${function () { go("in"); }}>${t("auth.signin")}</button>
+              <button type="button" className="tabs-switch__btn"
+                  aria-pressed=${screen === "up" ? "true" : "false"}
+                  onClick=${function () { go("up"); }}>${t("auth.signup")}</button>
+            </div>`
+          : null}
 
         ${error ? html`<div className="form-error" role="alert">${error}</div>` : null}
-        ${notice ? html`<div className="form-error" style=${{ color: "var(--brand-ink)", borderColor: "var(--border-strong)" }}>${notice}</div>` : null}
+        ${notice && !demoCode ? html`<div className="form-note">${notice}</div>` : null}
+        ${demoCode
+          ? html`<div className="form-note form-note--ok">${t("auth.demo.note")}
+              <br /><strong>${t("auth.code.label")}: ${demoCode}</strong></div>`
+          : null}
 
         <form onSubmit=${submit}>
-          ${mode === "up" ? html`<div className="field">
+          ${screen === "up" ? html`<div className="field">
             <label className="field__label" htmlFor="auth-username">${t("auth.username")}</label>
-            <input id="auth-username" className="field__input" type="text"
+            <input id="auth-username" className="field__input" type="text" required
                 value=${username} placeholder=${t("auth.username.ph")} autocomplete="nickname"
                 onInput=${function (e) { setUsername(e.target.value); }} />
           </div>` : null}
 
-          <div className="field">
-            <label className="field__label" htmlFor="auth-email">${t("auth.email")}</label>
-            <input id="auth-email" className="field__input" type="email" required
-                value=${email} placeholder=${t("auth.email.ph")} autocomplete="email"
-                onInput=${function (e) { setEmail(e.target.value); }} />
-          </div>
+          ${screen !== "code" && screen !== "reset" && screen !== "set"
+            ? html`<div className="field">
+                <label className="field__label" htmlFor="auth-email">${t("auth.email")}</label>
+                <input id="auth-email" className="field__input" type="email" required
+                    value=${email} placeholder=${t("auth.email.ph")} autocomplete="email"
+                    onInput=${function (e) { setEmail(e.target.value); }} />
+              </div>`
+            : null}
 
-          <div className="field">
-            <label className="field__label" htmlFor="auth-password">${t("auth.password")}</label>
-            <input id="auth-password" className="field__input" type="password" required minlength="6"
-                value=${password} placeholder=${t("auth.password.ph")}
-                autocomplete=${mode === "in" ? "current-password" : "new-password"}
-                onInput=${function (e) { setPassword(e.target.value); }} />
-          </div>
+          ${screen === "in" || screen === "up" || screen === "set" || screen === "reset"
+            ? html`<div className="field">
+                <label className="field__label" htmlFor="auth-password">
+                  ${screen === "set" ? t("auth.set.submit")
+                    : screen === "reset" ? t("auth.reset.title")
+                    : t("auth.password")}
+                </label>
+                <input id="auth-password" className="field__input" type="password" required minlength="6"
+                    value=${password}
+                    placeholder=${screen === "in" ? t("auth.password.ph") : t("auth.password.ph")}
+                    autocomplete=${screen === "in" ? "current-password" : "new-password"}
+                    onInput=${function (e) { setPassword(e.target.value); }} />
+                ${screen === "in"
+                  ? html`<button type="button" className="link-btn"
+                        onClick=${function () { go("forgot"); }}>${t("auth.forgot")}</button>`
+                  : null}
+              </div>`
+            : null}
+
+          ${isCodeScreen || screen === "set" ? html`<div className="field">
+            <label className="field__label" htmlFor="auth-code">${t("auth.code.label")}</label>
+            <input id="auth-code" className="field__input field__input--code" type="text"
+                inputMode="numeric" pattern="[0-9]*" maxlength="6" required
+                value=${code} placeholder=${t("auth.code.ph")} autocomplete="one-time-code"
+                onInput=${function (e) {
+                  setCode(e.target.value.replace(/[^0-9]/g, ""));
+                }} />
+          </div>` : null}
 
           <button type="submit" className="btn btn--primary btn--block" disabled=${busy}
               style=${{ opacity: busy ? 0.7 : 1 }}>
             ${busy ? html`<span className="spinner"></span>` : null}
-            ${busy ? t("auth.busy") : (mode === "in" ? t("auth.submit.in") : t("auth.submit.up"))}
+            ${busy ? t("auth.busy")
+              : screen === "in" ? t("auth.submit.in")
+              : screen === "up" ? t("auth.submit.up")
+              : screen === "set" ? t("auth.set.submit")
+              : screen === "forgot" ? t("auth.forgot.submit")
+              : screen === "reset" ? t("auth.reset.submit")
+              : t("auth.code.verify")}
           </button>
         </form>
 
-        ${LMC.db.isDemo ? html`<p className="form-note">${t("auth.demo.note")}</p>` : null}
+        ${captchaOn
+          ? html`<div className="auth-captcha" ref=${captchaBox}></div>`
+          : null}
+
+        ${screen === "in" || screen === "up"
+          ? html`<div className="auth-or"><span>${t("auth.or")}</span></div>
+              ${providers && providers.google
+                ? html`<button type="button" className="btn btn--ghost btn--block"
+                    disabled=${busy} onClick=${doGoogle}>
+                    <${Icon} name="google" size=${16} /> ${t("auth.google")}
+                  </button>`
+                : null}
+              ${providers && !providers.google
+                ? html`<p className="form-note">${t("auth.google.disabled")}</p>`
+                : null}`
+          : null}
+
+          ${screen === "set"
+            ? html`<div className="auth-foot">
+                <button type="button" className="link-btn" disabled=${busy}
+                    onClick=${resend}>${t("auth.code.resend")}</button>
+                <span className="dot-sep">·</span>
+                <button type="button" className="link-btn"
+                    onClick=${function () { go("in"); }}>${t("auth.back")}</button>
+              </div>`
+            : null}
+
+        ${isCodeScreen
+          ? html`<div className="auth-foot">
+              <button type="button" className="link-btn" disabled=${busy}
+                  onClick=${resend}>${t("auth.code.resend")}</button>
+              <span className="dot-sep">·</span>
+              <button type="button" className="link-btn"
+                  onClick=${function () { go("in"); }}>${t("auth.back")}</button>
+            </div>`
+          : null}
+
+        ${screen === "forgot"
+          ? html`<div className="auth-foot">
+              <button type="button" className="link-btn"
+                  onClick=${function () { go("in"); }}>${t("auth.back")}</button>
+            </div>`
+          : null}
+
+        ${LMC.db.isDemo && (screen === "in" || screen === "up")
+          ? html`<p className="form-note">${t("auth.demo.note")}</p>` : null}
       </div>
     </div>`;
   }

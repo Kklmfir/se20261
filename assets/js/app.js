@@ -411,16 +411,33 @@
             <p>${t("profile.guest.note")}</p>
           </div>`;
         }
-        return html`<${LMC.ui.ProfileEditForm}
-            t=${t}
-            userId=${user.id}
-            profile=${profile || user}
-            onCancel=${function () { navigate("profile"); }}
-            toast=${showToast}
-            onSaved=${async function (updated) {
-              if (updated) setProfile(updated);
-              await refreshUser();
-            }} />`;
+        return html`<div className="stack-lg">
+          <${LMC.ui.ProfileEditForm}
+              t=${t}
+              userId=${user.id}
+              profile=${profile || user}
+              onCancel=${function () { navigate("profile"); }}
+              toast=${showToast}
+              onSaved=${async function (updated) {
+                if (updated) setProfile(updated);
+                await refreshUser();
+              }} />
+          <${LMC.ui.PasswordPanel}
+              t=${t}
+              user=${profile || user}
+              toast=${showToast} />
+          <${LMC.ui.DeleteAccountPanel}
+              t=${t}
+              user=${profile || user}
+              toast=${showToast}
+              onDeleted=${async function () {
+                setUser(null);
+                setProfile(null);
+                setAuthOpen(false);
+                showToast(t("profile.del.done"));
+                navigate("home");
+              }} />
+        </div>`;
       }
       if (route.name === "saved") return html`<${CollectionView} kind="saved" />`;
       if (route.name === "liked") return html`<${CollectionView} kind="liked" />`;

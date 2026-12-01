@@ -142,7 +142,38 @@ SUPABASE_STORAGE_BUCKET=recipe-images
 
 ---
 
-## 5. Generate the browser configuration
+## 5. Optional value: `HCAPTCHA_SITE_KEY`
+
+Default: empty, which turns the captcha off.
+
+The captcha gate uses **hCaptcha**, whose free tier has no request cap (unlike
+reCAPTCHA's 10k/month), which is why it was chosen.
+
+1. Create a free account at <https://hcaptcha.com/signup>.
+2. Add your domain (for local work add `localhost`).
+3. Copy the **site key** — a UUID — into `.env`:
+
+```dotenv
+HCAPTCHA_SITE_KEY=0a1b2c3d-4e5f-6789-abcd-ef0123456789
+```
+
+4. Copy the **secret key** into Supabase, never into `.env`:
+
+```
+Supabase Dashboard -> Authentication -> Settings -> Captcha
+  Provider: hCaptcha
+  Secret:   <the secret key from hCaptcha>
+```
+
+Supabase verifies every token against that secret server-side. The browser only
+ever holds the public site key.
+
+Leave `HCAPTCHA_SITE_KEY` empty and the widget is skipped entirely, so demo mode
+and local development need no keys at all.
+
+---
+
+## 6. Generate the browser configuration
 
 ```bash
 npm run env:build
@@ -183,7 +214,7 @@ a backend exists, and it means a half-finished `.env` cannot break the site.
 
 ---
 
-## 6. Verify and reload
+## 7. Verify and reload
 
 1. Open the browser console.
 2. Confirm `window.LMC_CONFIG.SUPABASE_URL` is not empty.
@@ -195,7 +226,7 @@ If `isDemo` is still `true`, the generated values were blank. Re-read the
 
 ---
 
-## 7. Checklist
+## 8. Checklist
 
 - [ ] `cp .env.example .env` completed
 - [ ] `schema.sql` executed in the Supabase SQL Editor
@@ -205,10 +236,14 @@ If `isDemo` is still `true`, the generated values were blank. Re-read the
 - [ ] `npm run env:build` reports `mode: supabase`
 - [ ] Browser console shows `window.LMC.db.isDemo === false`
 - [ ] `git status` does not list `.env`
+- [ ] Google enabled in Supabase → Authentication → Providers → Google, or the
+      sign-in screen shows no Google button (it hides itself until enabled)
+- [ ] hCaptcha site key in `.env` and secret in Supabase → Authentication →
+      Settings → Captcha, or `HCAPTCHA_SITE_KEY` left blank to skip the captcha
 
 ---
 
-## 8. Deployment
+## 9. Deployment
 
 `assets/js/config.js` is generated locally and committed, so a static host
 serves a working build without further configuration.
@@ -231,7 +266,7 @@ deployed application.
 
 ---
 
-## 9. Rotating a key
+## 10. Rotating a key
 
 1. Create the new key in **Settings → API Keys**.
 2. Replace the value in `.env`.
