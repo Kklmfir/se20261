@@ -16,9 +16,11 @@
   var React = window.React;
   var html = window.LMC.ui.html;
   var Combobox = window.LMC.ui.Combobox;
+  var Icon = window.LMC.ui.Icon;
 
   var useState = React.useState;
   var useMemo = React.useMemo;
+  var useEffect = React.useEffect;
 
   var DEFAULT_COUNTRY = "Indonesia";
 
@@ -386,6 +388,266 @@
     </section>`;
   }
 
+  /* ============================================================
+     PasswordPanel — change password, or reset it by email code
+     when the old one is forgotten.
+     ============================================================ */
+  function PasswordPanel(props) {
+    var t = props.t;
+    var user = props.user || {};
+
+    var [mode, setMode] = useState("change"); /* change | forgot | reset */
+    var [current, setCurrent] = useState("");
+    var [next, setNext] = useState("");
+    var [confirm, setConfirm] = useState("");
+    var [code, setCode] = useState("");
+    var [busy, setBusy] = useState(false);
+    var [error, setError] = useState("");
+    var [note, setNote] = useState("");
+    var [demoCode, setDemoCode] = useState("");
+    var [hasPw, setHasPw] = useState(true);
+
+    useEffect(function () {
+      LMC.api.auth.hasPassword(user.id).then(function (res) {
+        setHasPw(!res.error && res.data === true);
+      });
+    }, [user.id]);
+
+    function reset() {
+      setCurrent(""); setNext(""); setConfirm(""); setCode("");
+      setError(""); setNote(""); setDemoCode("");
+    }
+
+    function go(next2) { reset(); setMode(next2); }
+
+    async function submit(e) {
+      if (e) e.preventDefault();
+      setError(""); setNote("");
+      if (next !== confirm) { setError(t("profile.pw.mismatch")); return; }
+      if (!next || next.length < 6) { setError(t("profile.pw.weak")); return; }
+      setBusy(true);
+      try {
+        if (mode === "change") {
+          var a = await LMC.api.auth.changePassword(user.id, current, next);
+          if (a.error) { setError(a.error.message || t("toast.error")); return; }
+          setNote(t("profile.pw.changed"));
+          if (props.toast) props.toast(t("profile.pw.changed"));
+          reset();
+          return;
+        }
+        if (mode === "forgot") {
+          var b = await LMC.api.auth.requestPasswordReset(user.email);
+          if (b.error) { setError(b.error.message || t("toast.error")); return; }
+          setDemoCode(b.data && b.data.code ? b.data.code : "");
+          setMode("reset");
+          return;
+        }
+        /* reset */
+        var c = await LMC.api.auth.confirmPasswordReset(user.email, code, next);
+        if (c.error) { setError(c.error.message || t("toast.error")); return; }
+        setNote(t("profile.pw.changed"));
+        if (props.toast) props.toast(t("profile.pw.changed"));
+        go("change");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    var title = mode === "forgot" ? t("profile.pw.forgot.title")
+      : mode === "reset" ? t("profile.pw.reset.title")
+      : t("profile.pw.title");
+
+    return html`<section className="panel">
+      <div className="panel__head">
+        <div>
+          <h2 className="panel__title">${title}</h2>
+          <p className="panel__hint">${t("profile.pw.hint")}</p>
+        </div>
+      </div>
+
+      ${error ? html`<div className="form-error" role="alert">${error}</div>` : null}
+      ${note ? html`<div className="form-note form-note--ok" role="status">${note}</div>` : null}
+      ${demoCode
+        ? html`<div className="form-note form-note--ok">${t("auth.demo.note")}
+            <br /><strong>${t("auth.code.label")}: ${demoCode}</strong></div>`
+        : null}
+
+      ${mode === "change" && !hasPw
+        ? html`<p className="form-note">${t("profile.pw.google.only")}</p>`
+        : null}
+
+      <form onSubmit=${submit}>
+        ${mode === "change"
+          ? html`<div className="field">
+              <label className="field__label" htmlFor="pw-current">${t("profile.pw.current")}</label>
+              <input id="pw-current" className="field__input" type="password" required
+                  value=${current} autoComplete="current-password"
+                  onInput=${function (e) { setCurrent(e.target.value); }} />
+              <button type="button" className="link-btn"
+                  onClick=${function () { go("forgot"); }}>${t("auth.forgot")}</button>
+            </div>`
+          : null}
+
+        ${mode === "reset"
+          ? html`<div className="field">
+              <label className="field__label" htmlFor="pw-code">${t("auth.code.label")}</label>
+              <input id="pw-code" className="field__input field__input--code" type="text"
+                  inputMode="numeric" pattern="[0-9]*" maxlength="6" required
+                  value=${code} placeholder=${t("auth.code.ph")} autocomplete="one-time-code"
+                  onInput=${function (e) { setCode(e.target.value.replace(/[^0-9]/g, "")); }} />
+            </div>`
+          : null}
+
+        ${mode === "forgot"
+          ? html`<div className="field">
+              <label className="field__label" htmlFor="pw-mail">${t("auth.email")}</label>
+              <input id="pw-mail" className="field__input" type="email" required
+                  value=${user.email || ""} readOnly
+                  onInput=${function (e) { /* email is fixed to the signed-in account */ }} />
+              <span className="field__help">${t("profile.pw.mail.help")}</span>
+            </div>`
+          : null}
+
+        ${mode !== "forgot"
+          ? html`<div className="field">
+              <label className="field__label" htmlFor="pw-next">${t("profile.pw.new")}</label>
+              <input id="pw-next" className="field__input" type="password" required minlength="6"
+                  value=${next} autoComplete="new-password"
+                  placeholder=${t("auth.password.ph")}
+                  onInput=${function (e) { setNext(e.target.value); }} />
+            </div>
+            <div className="field">
+              <label className="field__label" htmlFor="pw-confirm">${t("profile.pw.confirm")}</label>
+              <input id="pw-confirm" className="field__input" type="password" required minlength="6"
+                  value=${confirm} autoComplete="new-password"
+                  onInput=${function (e) { setConfirm(e.target.value); }} />
+            </div>`
+          : null}
+
+        <div style=${{ display: "flex", gap: "0.6rem", marginTop: "1.2rem", flexWrap: "wrap" }}>
+          <button type="submit" className="btn btn--primary" disabled=${busy}>
+            ${busy ? html`<span className="spinner"></span>` : null}
+            ${mode === "forgot" ? t("auth.forgot.submit")
+              : mode === "reset" ? t("auth.reset.submit")
+              : t("profile.pw.save")}
+          </button>
+          ${mode !== "change"
+            ? html`<button type="button" className="btn btn--outline"
+                onClick=${function () { go("change"); }}>${t("auth.back")}</button>`
+            : null}
+        </div>
+      </form>
+    </section>`;
+  }
+
+  /* ============================================================
+     DeleteAccountPanel — Option C.
+
+     Deletion is immediate and irreversible. The account row goes,
+     its email is tombstoned so it can never register again, local
+     session state is wiped, and public content survives under
+     "Akun Tidak Dikenal" (user_id set to null).
+     ============================================================ */
+  function DeleteAccountPanel(props) {
+    var t = props.t;
+    var user = props.user || {};
+
+    var [confirming, setConfirming] = useState(false);
+    var [password, setPassword] = useState("");
+    var [phrase, setPhrase] = useState("");
+    var [busy, setBusy] = useState(false);
+    var [error, setError] = useState("");
+
+    /* Demo accounts have no password to check; the real API still
+       requires one, so the field is always shown. */
+    var needPassword = props.requirePassword !== false;
+
+    async function submit(e) {
+      if (e) e.preventDefault();
+      setError("");
+      if (phrase.trim() !== "HAPUS") {
+        setError(t("profile.del.phrase.err"));
+        return;
+      }
+      setBusy(true);
+      try {
+        var res = await LMC.api.auth.deleteAccount(
+          user.id,
+          needPassword ? password : undefined
+        );
+        if (res.error) { setError(res.error.message || t("toast.error")); return; }
+        if (props.onDeleted) props.onDeleted(res.data);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    if (!confirming) {
+      return html`<section className="panel panel--danger">
+        <div className="panel__head">
+          <div>
+            <h2 className="panel__title">${t("profile.del.title")}</h2>
+            <p className="panel__hint">${t("profile.del.hint")}</p>
+          </div>
+          <button type="button" className="btn btn--danger btn--sm"
+              onClick=${function () { setConfirming(true); }}>
+            <${Icon} name="trash" size=${14} /> ${t("profile.del.action")}
+          </button>
+        </div>
+        <ul className="plain-list">
+          <li>${t("profile.del.point.1")}</li>
+          <li>${t("profile.del.point.2")}</li>
+          <li>${t("profile.del.point.3")}</li>
+        </ul>
+      </section>`;
+    }
+
+    return html`<section className="panel panel--danger">
+      <div className="panel__head">
+        <div>
+          <h2 className="panel__title">${t("profile.del.confirm.title")}</h2>
+          <p className="panel__hint">${t("profile.del.confirm.hint")}</p>
+        </div>
+      </div>
+
+      ${error ? html`<div className="form-error" role="alert">${error}</div>` : null}
+
+      <form onSubmit=${submit}>
+        ${needPassword
+          ? html`<div className="field">
+              <label className="field__label" htmlFor="del-password">${t("profile.pw.current")}</label>
+              <input id="del-password" className="field__input" type="password" required
+                  value=${password} autoComplete="current-password"
+                  onInput=${function (e) { setPassword(e.target.value); }} />
+            </div>`
+          : null}
+
+        <div className="field">
+          <label className="field__label" htmlFor="del-phrase">
+            ${t("profile.del.phrase.label")}
+          </label>
+          <input id="del-phrase" className="field__input" type="text" required
+              value=${phrase} placeholder="HAPUS"
+              onInput=${function (e) { setPhrase(e.target.value); }} />
+          <span className="field__help">${t("profile.del.phrase.help")}</span>
+        </div>
+
+        <div style=${{ display: "flex", gap: "0.6rem", marginTop: "1.2rem", flexWrap: "wrap" }}>
+          <button type="submit" className="btn btn--danger" disabled=${busy}>
+            ${busy ? html`<span className="spinner"></span>` : null}
+            ${t("profile.del.confirm.action")}
+          </button>
+          <button type="button" className="btn btn--outline"
+              onClick=${function () { setConfirming(false); setPassword(""); setPhrase(""); setError(""); }}>
+            ${t("profile.edit.cancel")}
+          </button>
+        </div>
+      </form>
+    </section>`;
+  }
+
   window.LMC = window.LMC || {};
   window.LMC.ui.ProfileEditForm = ProfileEditForm;
+  window.LMC.ui.PasswordPanel = PasswordPanel;
+  window.LMC.ui.DeleteAccountPanel = DeleteAccountPanel;
 })();

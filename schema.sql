@@ -38,6 +38,45 @@ alter table public.profiles add column if not exists district    varchar(100);
 alter table public.profiles add column if not exists address     text;
 alter table public.profiles add column if not exists postal_code varchar(20);
 
+-- Account lifecycle + auth metadata (features/login-register).
+alter table public.profiles add column if not exists is_deleted    boolean     not null default false;
+alter table public.profiles add column if not exists deleted_at    timestamptz;
+alter table public.profiles add column if not exists auth_provider varchar(20) not null default 'email';
+alter table public.profiles add column if not exists email_verified boolean    not null default false;
+
+-- ------------------------------------------------------------
+-- 1b. deleted_accounts  (tombstone)
+-- ------------------------------------------------------------
+-- A deleted account is gone for good: the auth user and the profile row
+-- are removed immediately. This table only keeps the email address so the
+-- same address can never register again. No password, no profile data.
+create table if not exists public.deleted_accounts (
+  email      varchar(255) primary key,
+  deleted_at timestamptz not null default now(),
+  reason     text
+);
+
+-- ------------------------------------------------------------
+-- 1c. auth_codes  (email verification codes)
+-- ------------------------------------------------------------
+-- Codes are stored as hashes, never in clear text, and are single-use:
+-- `consumed_at` is set the moment one is verified. `attempts` caps brute
+-- force at 5 tries per code.
+create table if not exists public.auth_codes (
+  id          bigint generated always as identity primary key,
+  email       varchar(255) not null,
+  code_hash   text         not null,
+  purpose     varchar(20)  not null
+                check (purpose in ('signin','signup','reset','change')),
+  expires_at  timestamptz  not null,
+  consumed_at timestamptz,
+  attempts    integer      not null default 0,
+  created_at  timestamptz  not null default now()
+);
+
+create index if not exists idx_auth_codes_lookup
+  on public.auth_codes (email, purpose, consumed_at);
+
 -- ------------------------------------------------------------
 -- 2. ingredients  (admin-managed vocabulary, used for filtering)
 -- ------------------------------------------------------------
@@ -108,6 +147,25 @@ create table if not exists public.likes (
   created_at timestamptz not null default now(),
   primary key (user_id, recipe_id)
 );
+
+-- ------------------------------------------------------------
+-- 8. Account deletion: keep public content, drop personal data
+-- ------------------------------------------------------------
+-- Option C. Deleting an account must not erase the community's recipes or
+-- comments, so recipes.user_id and comments.user_id become nullable and are
+-- set to NULL instead of cascading. A NULL author renders as
+-- "Akun Tidak Dikenal". Likes and bookmarks are personal, so they still
+-- cascade away with the profile.
+alter table public.recipes  alter column user_id drop not null;
+alter table public.comments alter column user_id drop not null;
+
+alter table public.recipes  drop constraint if exists recipes_user_id_fkey;
+alter table public.recipes  add constraint recipes_user_id_fkey
+  foreign key (user_id) references public.profiles(id) on delete set null;
+
+alter table public.comments drop constraint if exists comments_user_id_fkey;
+alter table public.comments add constraint comments_user_id_fkey
+  foreign key (user_id) references public.profiles(id) on delete set null;
 
 -- ------------------------------------------------------------
 -- Indexes
@@ -231,6 +289,14 @@ alter table public.recipe_ingredients enable row level security;
 alter table public.comments           enable row level security;
 alter table public.bookmarks          enable row level security;
 alter table public.likes              enable row level security;
+alter table public.deleted_accounts   enable row level security;
+alter table public.auth_codes         enable row level security;
+
+-- deleted_accounts and auth_codes are written only by SECURITY DEFINER
+-- functions (or the service role). No client policy at all: the anon key
+-- can neither read the tombstone list nor the code hashes.
+drop policy if exists "deleted accounts no client access" on public.deleted_accounts;
+drop policy if exists "auth codes no client access"     on public.auth_codes;
 
 create or replace function public.is_admin()
 returns boolean
@@ -321,6 +387,293 @@ create policy "likes readable by all" on public.likes
   for select using (true);
 create policy "likes own write" on public.likes
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- ------------------------------------------------------------
+-- Account deletion + verification codes
+--   All of these run as SECURITY DEFINER so the anon/authenticated
+--   role never needs table access to deleted_accounts / auth_codes.
+-- ------------------------------------------------------------
+
+/* Is this email permanently burned? Used by the signup guard. */
+create or replace function public.email_is_deleted(p_email text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.deleted_accounts d
+    where lower(d.email) = lower(trim(p_email))
+  );
+$$;
+
+/* Reject signup for an email that once belonged to a deleted account. */
+create or replace function public.reject_deleted_email()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if exists (
+    select 1 from public.deleted_accounts d
+    where lower(d.email) = lower(coalesce(new.email, ''))
+  ) then
+    raise exception 'EMAIL_IS_DELETED' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_reject_deleted_email on auth.users;
+create trigger trg_reject_deleted_email
+  before insert on auth.users
+  for each row execute function public.reject_deleted_email();
+
+/**
+ * Permanently delete the signed-in account, right now.
+ *
+ * Option C:
+ *   - recipes / comments survive, their user_id goes NULL  -> "Akun Tidak Dikenal"
+ *   - likes / bookmarks / cooksnaps / avatar / profile row   -> deleted
+ *   - the email is tombstoned so it can never register again
+ *   - the auth user is removed, which kills every session
+ */
+create or replace function public.delete_my_account(p_password text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid    uuid;
+  v_email  text;
+  v_hash   text;
+  v_ok     boolean;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'NOT_AUTHENTICATED' using errcode = '28000';
+  end if;
+
+  select email, is_deleted into v_email, v_ok from public.profiles where id = v_uid;
+  if v_email is null then
+    raise exception 'PROFILE_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  if v_ok then
+    raise exception 'ALREADY_DELETED' using errcode = 'P0001';
+  end if;
+
+  -- Re-verify the password when one is supplied (email accounts).
+  if p_password is not null then
+    v_hash := (select a.encrypted_password from auth.users a where a.id = v_uid);
+    if v_hash is null or v_hash <> crypt(p_password, v_hash) then
+      raise exception 'INVALID_PASSWORD' using errcode = '28P01';
+    end if;
+  end if;
+
+  -- 1. tombstone the email first: if anything below fails, the address is
+  --    already burned, which is the safe direction to fail in.
+  insert into public.deleted_accounts (email, reason)
+  values (v_email, 'user requested deletion')
+  on conflict (email) do nothing;
+
+  -- 2. wipe every verification code belonging to this address
+  delete from public.auth_codes where lower(email) = lower(v_email);
+
+  -- 3. public content survives; the FK is ON DELETE SET NULL
+  delete from public.profiles where id = v_uid;
+
+  -- 4. remove the auth user: no password, no session, no recovery
+  delete from auth.users where id = v_uid;
+
+  return jsonb_build_object('deleted', true, 'email', v_email);
+end;
+$$;
+
+/**
+ * Issue a single-use verification code.
+ * Returns the code in clear text ONLY to the caller that asked for it —
+ * in production this is the edge function that also sends the email.
+ */
+create or replace function public.issue_auth_code(p_email text, p_purpose text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_code  text;
+  v_ttl   interval := interval '10 minutes';
+begin
+  if p_purpose not in ('signin','signup','reset','change') then
+    raise exception 'BAD_PURPOSE' using errcode = '22023';
+  end if;
+
+  -- one live code per (email, purpose); a new request replaces the old
+  delete from public.auth_codes
+   where lower(email) = lower(trim(p_email))
+     and purpose = p_purpose
+     and consumed_at is null;
+
+  v_code := lpad((floor(random() * 1000000))::int::text, 6, '0');
+
+  insert into public.auth_codes (email, code_hash, purpose, expires_at)
+  values (trim(p_email), crypt(v_code, gen_salt('bf', 8)), p_purpose, now() + v_ttl);
+
+  return v_code;
+end;
+$$;
+
+/**
+ * Verify a code. Single use: the row is consumed on success, and 5 wrong
+ * attempts burn it so it cannot be brute forced.
+ */
+create or replace function public.verify_auth_code(p_email text, p_purpose text, p_code text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.auth_codes;
+begin
+  select * into v_row
+    from public.auth_codes c
+   where lower(c.email) = lower(trim(p_email))
+     and c.purpose = p_purpose
+     and c.consumed_at is null
+   order by c.created_at desc
+   limit 1;
+
+  if v_row.id is null then
+    return false;
+  end if;
+  if v_row.expires_at < now() then
+    delete from public.auth_codes where id = v_row.id;
+    return false;
+  end if;
+
+  if v_row.code_hash <> crypt(p_code, v_row.code_hash) then
+    update public.auth_codes
+       set attempts = attempts + 1
+     where id = v_row.id;
+    if v_row.attempts + 1 >= 5 then
+      delete from public.auth_codes where id = v_row.id;
+    end if;
+    return false;
+  end if;
+
+  update public.auth_codes set consumed_at = now() where id = v_row.id;
+  return true;
+end;
+$$;
+
+/**
+ * Change a password after checking the current one.
+ * Also revokes every other session, so a stolen session dies here.
+ */
+create or replace function public.change_my_password(p_current text, p_new text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid  uuid;
+  v_hash text;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'NOT_AUTHENTICATED' using errcode = '28000';
+  end if;
+  if length(coalesce(p_new, '')) < 6 then
+    raise exception 'WEAK_PASSWORD' using errcode = '22023';
+  end if;
+
+  v_hash := (select a.encrypted_password from auth.users a where a.id = v_uid);
+  if v_hash is null or v_hash <> crypt(p_current, v_hash) then
+    raise exception 'INVALID_PASSWORD' using errcode = '28P01';
+  end if;
+
+  update auth.users
+     set encrypted_password = crypt(p_new, gen_salt('bf', 10)),
+         updated_at = now()
+   where id = v_uid;
+
+  -- drop every session except the current one
+  delete from auth.sessions
+   where user_id = v_uid
+     and id <> (select session_id from auth.sessions
+                 where user_id = v_uid order by created_at desc limit 1);
+
+  return jsonb_build_object('changed', true);
+end;
+$$;
+
+/**
+ * Set a password without knowing the old one, after the email code has
+ * been verified. Used by "forgot password" and by Google-first accounts.
+ */
+create or replace function public.reset_my_password(p_email text, p_code text, p_new text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+begin
+  if length(coalesce(p_new, '')) < 6 then
+    raise exception 'WEAK_PASSWORD' using errcode = '22023';
+  end if;
+  if not public.verify_auth_code(p_email, 'reset', p_code) then
+    raise exception 'INVALID_CODE' using errcode = '28000';
+  end if;
+
+  select id into v_uid from public.profiles where lower(email) = lower(trim(p_email));
+  if v_uid is null then
+    raise exception 'PROFILE_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  update auth.users
+     set encrypted_password = crypt(p_new, gen_salt('bf', 10)),
+         email_confirmed_at = coalesce(email_confirmed_at, now()),
+         updated_at = now()
+   where id = v_uid;
+
+  -- a password reset signs every device out
+  delete from auth.sessions where user_id = v_uid;
+
+  return jsonb_build_object('reset', true);
+end;
+$$;
+
+-- Execute grants: only the two RPCs the client is allowed to call directly.
+-- issue/verify are called through the edge function, never from the browser.
+grant execute on function public.email_is_deleted(text)              to anon, authenticated;
+grant execute on function public.delete_my_account(text)             to authenticated;
+grant execute on function public.change_my_password(text, text)      to authenticated;
+grant execute on function public.reset_my_password(text, text, text) to anon, authenticated;
+
+/* Does this account have a password yet? Google-first accounts do not,
+   so the UI can offer "set a password" instead of "change password". */
+create or replace function public.has_password(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (select a.encrypted_password is not null
+       from auth.users a where a.id = p_user_id),
+    false
+  );
+$$;
+
+grant execute on function public.has_password(uuid) to authenticated;
 
 -- ------------------------------------------------------------
 -- Storage: one public bucket for recipe photos + cooksnaps

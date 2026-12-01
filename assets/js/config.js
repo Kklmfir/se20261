@@ -25,4 +25,5 @@ window.LMC_CONFIG = {
   SUPABASE_URL: "https://hfphpspkuwqereskltjl.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_if2koVjOX7QfVLHNUVDa_w_omEBfJQH",
   STORAGE_BUCKET: "recipe-images",
+  HCAPTCHA_SITE_KEY: "",
 };
