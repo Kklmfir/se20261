@@ -17,6 +17,12 @@
 
     <!-- Theme + language bootstrap: runs before first paint so there is no flash -->
     <script src="assets/js/theme-bootstrap.js"></script>
+
+    <!-- Vercel Speed Insights -->
+    <script type="module">
+      import { injectSpeedInsights } from 'https://cdn.jsdelivr.net/npm/@vercel/speed-insights@2/+esm';
+      injectSpeedInsights();
+    </script>
 </head>
 <body>
     <div id="root"></div>
