@@ -100,10 +100,100 @@
     return { url: pub.data.publicUrl, error: null, path: path };
   }
 
+  /* --------------------------------------------------- avatars */
+
+  var AVATAR_EDGE = 512;   // square output, in pixels
+  var AVATAR_QUALITY = 0.85;
+
+  /**
+   * Turn any image File into a square JPEG data URL, centre-cropped.
+   * A profile photo is always shown in a circle, so a square source
+   * avoids the browser having to guess which part to keep.
+   */
+  function compressAvatar(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\//.test(file.type)) {
+        reject(new Error("Please choose an image file."));
+        return;
+      }
+
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error("Could not read the file.")); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error("That image could not be decoded.")); };
+        img.onload = function () {
+          var w = img.naturalWidth;
+          var h = img.naturalHeight;
+          if (!w || !h) { reject(new Error("That image has no size.")); return; }
+
+          /* Largest centred square inside the source. */
+          var side = Math.min(w, h);
+          var sx = Math.round((w - side) / 2);
+          var sy = Math.round((h - side) / 2);
+
+          var canvas = document.createElement("canvas");
+          canvas.width = AVATAR_EDGE;
+          canvas.height = AVATAR_EDGE;
+          var ctx = canvas.getContext("2d");
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, AVATAR_EDGE, AVATAR_EDGE);
+
+          try {
+            resolve({
+              dataUrl: canvas.toDataURL("image/jpeg", AVATAR_QUALITY),
+              width: AVATAR_EDGE,
+              height: AVATAR_EDGE,
+            });
+          } catch (e) {
+            reject(new Error("Could not compress the image."));
+          }
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /**
+   * Upload an avatar. Returns { url, error }.
+   * Live mode: <uid>/avatar-<timestamp>-<rand>.jpg in the public bucket.
+   * Demo mode: the square data URL, kept in localStorage.
+   */
+  async function uploadAvatar(file, userId) {
+    var compressed;
+    try {
+      compressed = await compressAvatar(file);
+    } catch (e) {
+      return { url: null, error: { message: e.message } };
+    }
+
+    if (db.isDemo) {
+      return { url: compressed.dataUrl, error: null, demo: true };
+    }
+
+    if (!userId) return { url: null, error: { message: "Not signed in." } };
+
+    var blob = dataUrlToBlob(compressed.dataUrl);
+    var path = userId + "/avatar-" + randomName("jpg");
+
+    var up = await client.storage
+      .from(db.config.STORAGE_BUCKET)
+      .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+
+    if (up.error) return { url: null, error: up.error };
+
+    var pub = client.storage.from(db.config.STORAGE_BUCKET).getPublicUrl(path);
+    return { url: pub.data.publicUrl, error: null, path: path };
+  }
+
   window.LMC.api = window.LMC.api || {};
   window.LMC.api.storage = {
     upload: upload,
+    uploadAvatar: uploadAvatar,
     compress: compress,
+    compressAvatar: compressAvatar,
     MAX_EDGE: MAX_EDGE,
+    AVATAR_EDGE: AVATAR_EDGE,
   };
 })();

@@ -353,7 +353,7 @@
     function ActivityView() {
       var recent = recipes.slice(0, 5).map(function (r) {
         return html`<article className="comment" key=${r.id}>
-          <span className="avatar" aria-hidden="true">${(r.author || "?").charAt(0)}</span>
+          <${LMC.ui.Avatar} name=${r.author} url=${r.avatar_url} />
           <div className="comment__body">
             <div className="comment__head">
               <span className="comment__author">${r.author}</span>

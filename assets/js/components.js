@@ -57,6 +57,23 @@
     </svg>`;
   }
 
+  /* ------------------------------------------------------- Avatar
+     One avatar component for the whole app: a photo when the profile
+     has one (cropped to a circle by CSS), otherwise the first initial
+     of the display name. `className` may override the default size. */
+  function Avatar(props) {
+    var name = props.name || "";
+    var url = props.url || "";
+    var cls = props.className || "avatar";
+    var initial = (name.trim().charAt(0) || "?").toUpperCase();
+    if (url) {
+      return html`<span className=${cls + " avatar--photo"}>
+          <img src=${url} alt=${name} loading="lazy" />
+        </span>`;
+    }
+    return html`<span className=${cls} aria-hidden="true">${initial}</span>`;
+  }
+
   /* ------------------------------------------------- Settings popover */
   function SettingsPopover(props) {
     var t = props.t;
@@ -252,7 +269,7 @@
 
     return html`<div className="menu menu--end">
       <button type="button" className="menu__trigger" aria-haspopup="true">
-        <span className="avatar" aria-hidden="true">${(u.username || "?").charAt(0)}</span>
+        <${Avatar} name=${u.username} url=${u.avatar_url} />
         <span>${u.username}</span>
         <span className="menu__chevron"><${Icon} name="chevronDown" size=${13} /></span>
       </button>
@@ -318,7 +335,7 @@
         <p className="recipe-card__desc">${description}</p>
         <div className="recipe-card__meta">
           <span className="recipe-card__author">
-            <span className="avatar" aria-hidden="true">${(r.author || "?").charAt(0)}</span>
+            <${Avatar} name=${r.author} url=${r.avatar_url} />
             <span>${r.author}</span>
           </span>
           <span className="recipe-card__stats">
@@ -499,7 +516,8 @@
 
     return html`<section className="panel profile-card">
       <div className="profile-head">
-        <div className="profile-avatar" aria-hidden="true">${(name || "?").charAt(0)}</div>
+        <${Avatar} name=${name} url=${user ? user.avatar_url : ""}
+            className="profile-avatar" />
         <div>
           <h2 className="profile-name">${name}</h2>
           <p className="profile-email">${user ? user.email : t("profile.email")}</p>
@@ -515,6 +533,22 @@
       </div>
 
       ${user && user.bio ? html`<p className="profile-bio">${user.bio}</p>` : null}
+
+      /* Outbound links (max 3), shown under the bio. Each row is the
+         human label plus the clickable URL. */
+      ${user && Array.isArray(user.links) && user.links.length
+        ? html`<ul className="profile-links">
+            ${user.links.map(function (link, i) {
+              return html`<li key=${i}>
+                  <a className="profile-link" href=${link.url}
+                      target="_blank" rel="noopener noreferrer">
+                    <span className="profile-links__name">${link.name}</span>
+                    <span className="profile-links__url">${link.url}</span>
+                  </a>
+                </li>`;
+            })}
+          </ul>`
+        : null}
 
       <div className="profile-stats">
         <div><span className="stat__value">${props.stats.recipes}</span><span className="stat__label">${t("profile.recipes")}</span></div>
@@ -974,6 +1008,7 @@
   window.LMC.ui = {
     html: html,
     Icon: Icon,
+    Avatar: Avatar,
     Sidebar: Sidebar,
     Topbar: Topbar,
     AccountMenu: AccountMenu,

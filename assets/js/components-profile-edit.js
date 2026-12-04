@@ -17,10 +17,12 @@
   var html = window.LMC.ui.html;
   var Combobox = window.LMC.ui.Combobox;
   var Icon = window.LMC.ui.Icon;
+  var Avatar = window.LMC.ui.Avatar;
 
   var useState = React.useState;
   var useMemo = React.useMemo;
   var useEffect = React.useEffect;
+  var useRef = React.useRef;
 
   var DEFAULT_COUNTRY = "Indonesia";
 
@@ -53,6 +55,23 @@
     var [username, setUsername] = useState(initial.username || "");
     var [email, setEmail] = useState(initial.email || "");
     var [bio, setBio] = useState(initial.bio || "");
+
+    /* Avatar: the live URL plus a busy flag while the photo is processed. */
+    var [avatarUrl, setAvatarUrl] = useState(initial.avatar_url || "");
+    var [avatarBusy, setAvatarBusy] = useState(false);
+    var cameraRef = useRef(null);
+    var uploadRef = useRef(null);
+
+    /* Links: always edit exactly 3 rows so the cap is visible, not implied.
+       A row with both fields empty is dropped on save. */
+    var [links, setLinks] = useState(function () {
+      var src = Array.isArray(initial.links) ? initial.links : [];
+      var out = src.slice(0, 3).map(function (l) {
+        return { name: l.name || "", url: l.url || "" };
+      });
+      while (out.length < 3) out.push({ name: "", url: "" });
+      return out;
+    });
 
     var [country, setCountry] = useState(initial.country || DEFAULT_COUNTRY);
     var [province, setProvince] = useState(initial.province || "");
@@ -202,6 +221,14 @@
       if (!username.trim()) { setError(t("profile.err.username")); return; }
       if (!email.trim()) { setError(t("profile.err.email")); return; }
 
+      /* A row that is half filled is a mistake, not a blank. */
+      var halfLink = links.some(function (l) {
+        var hasName = l.name.trim() !== "";
+        var hasUrl = l.url.trim() !== "";
+        return hasName !== hasUrl;
+      });
+      if (halfLink) { setError(t("profile.err.link.pair")); return; }
+
       /* A typed value that was never picked from the list is not canonical.
          Refuse it rather than storing an unusable spelling — this check comes
          first so "typed but not chosen" is never reported as "empty". */
@@ -231,6 +258,10 @@
           username: username.trim(),
           email: email.trim(),
           bio: bio.trim() || null,
+          avatar_url: avatarUrl || null,
+          links: links.filter(function (l) {
+            return l.name.trim() || l.url.trim();
+          }),
           country: hasLocation ? country : null,
           province: hasLocation ? province : null,
           city: hasLocation ? city : null,
@@ -255,6 +286,48 @@
 
     var emptyText = t("profile.edit.empty");
 
+    /* ---------------------- avatar handling ---------------------- */
+    async function pickAvatar(file) {
+      if (!file) return;
+      setError("");
+      setNote("");
+
+      if (file.size > 5 * 1024 * 1024) {
+        setError(t("profile.avatar.failed"));
+        return;
+      }
+
+      setAvatarBusy(true);
+      try {
+        var up = await window.LMC.api.storage.uploadAvatar(file, props.userId);
+        if (up.error) { setError(up.error.message || t("profile.avatar.failed")); return; }
+        /* Show it immediately; the form save persists it. */
+        setAvatarUrl(up.url);
+        setNote(t("profile.avatar.change"));
+      } finally {
+        setAvatarBusy(false);
+      }
+    }
+
+    function onCamera(e) {
+      var f = e.target.files && e.target.files[0];
+      pickAvatar(f);
+      e.target.value = "";
+    }
+    function onUpload(e) {
+      var f = e.target.files && e.target.files[0];
+      pickAvatar(f);
+      e.target.value = "";
+    }
+
+    function setLink(i, key, value) {
+      setLinks(function (prev) {
+        var next = prev.map(function (l) { return Object.assign({}, l); });
+        next[i][key] = value;
+        return next;
+      });
+    }
+
     return html`<section className="panel">
       <div className="panel__head">
         <div>
@@ -271,6 +344,40 @@
       ${note ? html`<div className="form-note form-note--ok" role="status">${note}</div>` : null}
 
       <form onSubmit=${submit}>
+        <div className="field">
+          <label className="field__label">${t("profile.avatar.title")}</label>
+          <div className="avatar-edit">
+            <${Avatar} name=${username || email || "?"} url=${avatarUrl}
+                className="profile-avatar avatar-edit__preview" />
+            <div className="avatar-edit__actions">
+              <button type="button" className="btn btn--outline btn--sm"
+                  disabled=${avatarBusy}
+                  onClick=${function () { if (cameraRef.current) cameraRef.current.click(); }}>
+                <${Icon} name="camera" size=${14} /> ${t("profile.avatar.camera")}
+              </button>
+              <button type="button" className="btn btn--outline btn--sm"
+                  disabled=${avatarBusy}
+                  onClick=${function () { if (uploadRef.current) uploadRef.current.click(); }}>
+                <${Icon} name="upload" size=${14} /> ${t("profile.avatar.upload")}
+              </button>
+              ${avatarUrl
+                ? html`<button type="button" className="link-btn"
+                    onClick=${function () { setAvatarUrl(""); }}>
+                    ${t("profile.avatar.remove")}
+                  </button>`
+                : null}
+              ${avatarBusy
+                ? html`<span className="form-note">${t("profile.avatar.working")}</span>`
+                : null}
+              <span className="field__help">${t("profile.avatar.hint")}</span>
+            </div>
+          </div>
+          <input ref=${cameraRef} type="file" accept="image/*" capture="user"
+              className="visually-hidden" onChange=${onCamera} />
+          <input ref=${uploadRef} type="file" accept="image/*"
+              className="visually-hidden" onChange=${onUpload} />
+        </div>
+
         <div className="field-row">
           <div className="field">
             <label className="field__label" htmlFor="pf-username">
@@ -297,6 +404,35 @@
               placeholder=${t("profile.edit.bio.ph")}
               onInput=${function (e) { setBio(e.target.value); }}>${bio}</textarea>
           <span className="field__help">${t("profile.edit.bio.help")}</span>
+        </div>
+
+        <div className="field">
+          <label className="field__label">${t("profile.links.title")}</label>
+          <p className="panel__hint">${t("profile.links.hint")}</p>
+          <div className="link-edit">
+            ${links.map(function (link, i) {
+              return html`<div className="link-edit__row" key=${i}>
+                <div className="field">
+                  <label className="field__label" htmlFor=${"pl-name-" + i}>
+                    ${t("profile.links.name")}
+                  </label>
+                  <input id=${"pl-name-" + i} className="field__input" type="text"
+                      value=${link.name}
+                      placeholder=${t("profile.links.name.ph")}
+                      onInput=${function (e) { setLink(i, "name", e.target.value); }} />
+                </div>
+                <div className="field">
+                  <label className="field__label" htmlFor=${"pl-url-" + i}>
+                    ${t("profile.links.url")}
+                  </label>
+                  <input id=${"pl-url-" + i} className="field__input" type="url"
+                      value=${link.url}
+                      placeholder=${t("profile.links.url.ph")}
+                      onInput=${function (e) { setLink(i, "url", e.target.value); }} />
+                </div>
+              </div>`;
+            })}
+          </div>
         </div>
 
         <div className="divider"></div>

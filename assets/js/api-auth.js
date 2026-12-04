@@ -32,7 +32,7 @@
   }
 
   var PROFILE_FIELDS =
-    "id, username, email, role, avatar_url, bio, country, province, city, district, address, postal_code, auth_provider, email_verified";
+    "id, username, email, role, avatar_url, bio, country, province, city, district, address, postal_code, auth_provider, email_verified, links";
 
   var DEMO_DB_KEY = "lmc:demo-auth-v1";
 
@@ -445,6 +445,50 @@
   }
 
   /* ------------------------------------------------------- profile */
+  var MAX_LINKS = 3;
+
+  /**
+   * Normalise the link list. Each entry is { name, url }.
+   * Rules: at most MAX_LINKS, both fields required, url must be http(s).
+   * Returns { links, error }.
+   */
+  function cleanLinks(input) {
+    if (input === null || input === undefined) return { links: null, error: null };
+    if (!Array.isArray(input)) {
+      return { links: null, error: { message: "Links must be a list." } };
+    }
+
+    var out = [];
+    for (var i = 0; i < input.length; i++) {
+      var item = input[i] || {};
+      var name = String(item.name || "").trim();
+      var url = String(item.url || "").trim();
+
+      /* An empty row is "not filled in" — drop it silently. */
+      if (!name && !url) continue;
+      if (!name) return { links: null, error: { message: "Every link needs a name." } };
+      if (!url) return { links: null, error: { message: "Every link needs a URL." } };
+
+      if (!/^https?:\/\/[^\s]+$/i.test(url)) {
+        return {
+          links: null,
+          error: { message: "URLs must start with http:// or https://." },
+        };
+      }
+
+      out.push({ name: name.slice(0, 40), url: url.slice(0, 500) });
+      if (out.length > MAX_LINKS) {
+        return {
+          links: null,
+          error: { message: "At most " + MAX_LINKS + " links are allowed." },
+        };
+      }
+    }
+
+    /* Keep the column sparse: an empty list is stored as NULL. */
+    return { links: out.length ? out : null, error: null };
+  }
+
   async function getProfile(userId) {
     if (db.isDemo) {
       return { data: engine.getProfile(userId), error: null };
@@ -457,7 +501,7 @@
     var clean = {};
     var fields = [
       "username", "email", "bio", "country", "province", "city",
-      "district", "address", "postal_code",
+      "district", "address", "postal_code", "avatar_url",
     ];
 
     fields.forEach(function (key) {
@@ -466,11 +510,26 @@
       clean[key] = value === null ? null : String(value).trim();
     });
 
+    /* Links go through their own validator: the column is jsonb, not text. */
+    if (patch.links !== undefined) {
+      var norm = cleanLinks(patch.links);
+      if (norm.error) return { data: null, error: norm.error };
+      clean.links = norm.links;
+    }
+
     if (clean.username !== undefined && !clean.username) {
       return { data: null, error: { message: "Username is required." } };
     }
     if (clean.email !== undefined && !clean.email) {
       return { data: null, error: { message: "Email is required." } };
+    }
+
+    /* An avatar_url is only ever written by the storage layer, which
+       already produced a public URL — reject anything else. */
+    if (clean.avatar_url !== undefined && clean.avatar_url !== null) {
+      if (!/^https?:\/\/[^\s]+$/i.test(clean.avatar_url) && !/^data:image\//i.test(clean.avatar_url)) {
+        return { data: null, error: { message: "Invalid avatar URL." } };
+      }
     }
 
     var anyLocation =
