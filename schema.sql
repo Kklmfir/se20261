@@ -42,7 +42,24 @@ alter table public.profiles add column if not exists postal_code varchar(20);
 alter table public.profiles add column if not exists is_deleted    boolean     not null default false;
 alter table public.profiles add column if not exists deleted_at    timestamptz;
 alter table public.profiles add column if not exists auth_provider varchar(20) not null default 'email';
-alter table public.profiles add column if not exists email_verified boolean    not null default false;
+alter table public.profiles add column if not exists email_verified boolean     not null default false;
+
+-- Outbound links shown under the bio (features/profile).
+-- Shape: [{ "name": "instagram", "url": "https://…" }, …] — at most 3.
+-- Stored as one jsonb column rather than a child table: the list is
+-- bounded, always read with the profile, and never queried on its own.
+alter table public.profiles add column if not exists links jsonb;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'profiles_links_max_3'
+  ) then
+    alter table public.profiles
+      add constraint profiles_links_max_3
+      check (links is null or jsonb_typeof(links) = 'array' and jsonb_array_length(links) <= 3);
+  end if;
+end $$;
 
 -- ------------------------------------------------------------
 -- 1b. deleted_accounts  (tombstone)

@@ -6,6 +6,7 @@
 
   var React = window.React;
   var html = window.LMC.ui.html;
+  var Avatar = window.LMC.ui.Avatar;
   var Icon = window.LMC.ui.Icon;
   var useState = React.useState;
   var useEffect = React.useEffect;
@@ -130,7 +131,7 @@
     var canDelete = props.user && (props.user.id === c.user_id || props.user.role === "admin");
 
     return html`<article className="comment">
-      <span className="avatar" aria-hidden="true">${(c.author || "?").charAt(0).toUpperCase()}</span>
+      <${Avatar} name=${c.author} url=${c.avatar_url} />
       <div className="comment__body">
         <div className="comment__head">
           <span className="comment__author">${c.author}</span>
@@ -196,9 +197,7 @@
 
       <div className="detail__meta">
         <span className="detail__meta-item">
-          <span className="avatar" aria-hidden="true">
-            ${(recipe.author || "?").charAt(0)}
-          </span>
+          <${Avatar} name=${recipe.author} url=${recipe.avatar_url} />
           ${t("detail.by", { name: recipe.author })}
         </span>
         ${recipe.cook_minutes ? html`<span className="detail__meta-item">

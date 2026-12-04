@@ -34,7 +34,7 @@
 
     var res = await client
       .from("recipes")
-      .select("id, title, description, image_url, status, cook_minutes, servings, like_count, comment_count, created_at, user_id, profiles(username)")
+      .select("id, title, description, image_url, status, cook_minutes, servings, like_count, comment_count, created_at, user_id, profiles(username, avatar_url)")
       .eq("status", "published")
       .order("created_at", { ascending: false })
       .limit(60);
@@ -52,6 +52,7 @@
         cook_minutes: row.cook_minutes,
         servings: row.servings,
         author: row.profiles ? row.profiles.username : "—",
+        avatar_url: row.profiles ? row.profiles.avatar_url : null,
         likes: row.like_count || 0,
         comments: row.comment_count || 0,
         created_at: row.created_at,
