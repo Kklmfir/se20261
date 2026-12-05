@@ -1,0 +1,356 @@
+# AI Development Guide
+
+This file is mandatory context for AI assistants working on Let Me Cook. It converts the project conventions into executable development constraints.
+
+## 1. Priority
+
+Follow this priority:
+
+1. Explicit user instruction
+2. Repository instructions and this guide
+3. [DEVELOPER.md](DEVELOPER.md)
+4. [README.md](README.md)
+5. Existing implementation patterns
+
+If instructions conflict with security or repository policy, stop and explain the conflict.
+
+## 2. Before Editing
+
+Read enough context:
+
+- Entry point and script load order
+- Relevant UI component
+- Relevant API wrapper
+- Demo and live implementations
+- `schema.sql` for data or permission changes
+- Existing localisation keys
+- Existing CSS variables and components
+
+Use targeted reads and searches. Surface mismatches rather than silently choosing inconsistent behaviour.
+
+## 3. Architectural Constraints
+
+Do not:
+
+- Introduce React frameworks or bundlers
+- Replace htm with JSX
+- Convert to TypeScript without an approved migration
+- Add Tailwind or another CSS framework
+- Add a router library unless URL routing is approved
+- Add Redux, Zustand, or another state manager for local UI state
+- Add server-side rendering
+- Replace `window.LMC` without approval
+- Duplicate demo and live UI implementations
+
+Keep the static, plain-JavaScript architecture unless the user explicitly approves a migration.
+
+## 4. Adding a Script or Module
+
+Before adding a script:
+
+1. Confirm it is needed.
+2. Define its `window.LMC` surface.
+3. Update script load order in `index.html`.
+4. Update documentation.
+5. Run `node --check`.
+
+Before adding CSS:
+
+1. Use existing tokens.
+2. Reuse existing component patterns.
+3. Add responsive rules only if necessary.
+4. Verify light and dark themes.
+5. Avoid inline styles except for dynamic local values.
+
+## 5. UI and Styling
+
+Preserve:
+
+- Minimal editorial design
+- Poppins as the current UI font
+- 4px spacing rhythm
+- Red as the primary accent
+- Neutral surfaces
+- Small radius values
+- Sticky sidebar/top bar
+- Existing recipe card image treatment
+- Dashed empty states
+- Existing modal, field, button, and navigation patterns
+
+Do not:
+
+- Invent a new brand palette
+- Introduce decorative gradients
+- Replace all components with cards
+- Introduce excessive shadows
+- Change major image proportions without justification
+- Use a text/icon substitute when an existing icon component is available
+
+First use existing CSS tokens. Add a token only when an approved requirement cannot be represented by existing tokens.
+
+## 6. Responsive Rules
+
+Verify:
+
+- Desktop: expanded sidebar
+- `≤1024px`: icon-only sidebar
+- `≤700px`: mobile drawer
+- `≤640px`: narrow forms collapse
+
+Use stable minimum grid widths and one-column fallbacks. Do not hide critical actions only to preserve desktop density.
+
+## 7. Internationalisation
+
+Every user-visible string must have:
+
+- Indonesian dictionary entry
+- English dictionary entry
+
+Before finishing:
+
+```text
+No untranslated UI string
+No missing Indonesian key
+No missing English key
+No key with inconsistent naming
+```
+
+Use dot notation. Do not hard-code language-dependent prose in components unless a technical or existing label requires it.
+
+## 8. Theme Rule
+
+Use CSS variables and `data-theme`. Do not create separate component implementations for themes when variables suffice.
+
+Verify:
+
+- Light
+- Dark
+- System
+
+Do not change `theme-bootstrap.js` unless anti-flash behaviour is being redesigned.
+
+## 9. API and Demo-Live Rule
+
+Maintain both implementations:
+
+1. Live Supabase path
+2. Demo path
+3. Loading state
+4. Empty state
+5. Error state
+6. Optimistic UI rollback where applicable
+
+Do not implement a feature that works only in demo mode.
+
+Do not bypass RLS. UI checks are not security boundaries.
+
+Preserve API shapes:
+
+```javascript
+{ data: value, error: null }
+{ data: null, error: errorObject }
+```
+
+Update every caller if a public API shape changes.
+
+## 10. Database and RLS
+
+Before a table or column change:
+
+1. Update [schema.sql](schema.sql)
+2. Make SQL changes idempotent where practical
+3. Enable RLS
+4. Add read/write policies
+5. Add indexes
+6. Consider deletion and privacy behaviour
+7. Update frontend wrappers
+8. Update documentation
+
+Do not:
+
+- Use service-role credentials in browser code
+- Add client access to `deleted_accounts`
+- Add client access to `auth_codes`
+- Store passwords in custom tables
+- Store verification codes in clear text
+- Trust frontend ownership checks alone
+
+## 11. Storage
+
+Preserve compression behaviour:
+
+- Recipes/cooksnaps: maximum `1280px`, JPEG `0.82`
+- Avatars: `512px`, centered square, JPEG `0.85`
+
+Live upload paths must be:
+
+```text
+<authenticated-user-id>/<filename>
+```
+
+Do not allow users to overwrite or delete another user's object.
+
+## 12. Security
+
+Never expose or generate:
+
+- Supabase service-role keys
+- Supabase secret keys
+- Database passwords
+- hCaptcha secret keys
+- Private API credentials
+- Session tokens
+- Password dumps
+- Authentication-code data
+
+Only publishable/anon browser keys belong in browser configuration.
+
+Never `.gitignore` a secret while leaving it in the repository. Remove it and rotate it if live.
+
+## 13. Authentication
+
+Do not weaken authentication by:
+
+- Sending passwords to custom tables
+- Treating frontend session state as authorization
+- Skipping SQL ownership checks
+- Removing account tombstones
+- Hard-coding roles in frontend components
+- Trusting `profiles.role` without RLS/policy support
+- Allowing deleted emails to register again
+
+Preserve password verification and session invalidation behaviour.
+
+## 14. Implementation Workflow
+
+Use this sequence:
+
+1. Understand the requirement
+2. Locate relevant files
+3. Read live/demo/UI/schema paths
+4. Form a small implementation plan
+5. Make surgical edits
+6. Add/update dictionary keys
+7. Update documentation
+8. Run syntax and targeted checks
+9. Review for unintended changes
+10. Report changed files and remaining verification
+
+Do not replace entire files or subsystems as a shortcut.
+
+## 15. Testing Commands
+
+JavaScript syntax:
+
+```bash
+node --check assets/js/<changed-file>.js
+```
+
+Development server:
+
+```bash
+npm run dev
+```
+
+Configuration generation:
+
+```bash
+npm run env:build
+```
+
+Never report success if the change was not exercised.
+
+## 16. Verification Checklists
+
+### UI
+
+- [ ] Desktop
+- [ ] Tablet
+- [ ] Mobile
+- [ ] Light
+- [ ] Dark
+- [ ] System
+- [ ] Indonesian
+- [ ] English
+- [ ] Loading
+- [ ] Empty
+- [ ] Error
+- [ ] Anonymous
+- [ ] Authenticated
+
+### Data
+
+- [ ] Demo mode
+- [ ] Live mode
+- [ ] Create
+- [ ] Read
+- [ ] Update
+- [ ] Delete
+- [ ] Unauthenticated access
+- [ ] Other-user access
+- [ ] Owner access
+- [ ] Admin access when applicable
+
+### Security
+
+- [ ] RLS enabled
+- [ ] Owner isolation
+- [ ] Public/private separation
+- [ ] No service credentials
+- [ ] Public browser configuration only
+
+## 17. Documentation Rule
+
+Update documentation when a change affects:
+
+- Setup
+- Environment variables
+- Technology
+- Architecture
+- Database
+- RLS or storage
+- Visual tokens
+- Breakpoints
+- Components
+- User behaviour
+- Deployment
+- Testing
+
+Documentation must use international English.
+
+## 18. Git and Commit Rules
+
+Use Conventional Commits:
+
+```text
+feat: ...
+fix: ...
+docs: ...
+refactor: ...
+style: ...
+chore: ...
+```
+
+Do not commit:
+
+- `.env`
+- Generated local state
+- `node_modules`
+- Private credentials
+- Temporary files
+- Unrelated formatting changes
+
+Do not remove or reset existing user changes.
+
+## 19. Stop Conditions
+
+Stop and ask for clarification when:
+
+- A major framework/backend migration is required
+- A design change would substantially alter the brand
+- Requirements conflict with RLS or privacy
+- Missing team input changes identity/ownership data
+- Supabase credentials are absent and live verification is required
+- Documentation and implementation disagree and product intent is unknown
+
+Do not infer missing student IDs or email addresses.
