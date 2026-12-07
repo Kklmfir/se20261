@@ -28,6 +28,9 @@
     chef: html`<path d="M6 20h12M7 20v-3M17 20v-3M6 9a3 3 0 1 1 2-5.2A3.5 3.5 0 0 1 12 2a3.5 3.5 0 0 1 4 1.8A3 3 0 1 1 18 9v8H6V9Z"></path>`,
     back: html`<path d="M15 5l-7 7 7 7"></path>`,
     camera: html`<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"></path><circle cx="12" cy="13.5" r="3.2"></circle>`,
+    refresh: html`<path d="M20 12a8 8 0 1 1-2.3-5.7"></path><path d="M20 4v5h-5"></path>`,
+        play: html`<path d="M8 5.5v13l11-6.5-11-6.5Z"></path>`,
+        stop: html`<rect x="7" y="7" width="10" height="10" rx="1.5"></rect>`,
     trash: html`<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"></path>`,
     send: html`<path d="M21 3 10.5 13.5M21 3l-6.5 18-5-8-8-5L21 3Z"></path>`,
     comment: html`<path d="M20 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2Z"></path>`,
@@ -353,6 +356,121 @@
     </article>`;
   }
 
+  /* ------------------------------------------------ Video recorder */
+  /**
+   * Records a short clip from the camera + microphone and hands the
+   * resulting Blob to onDone. The user sees a live preview while
+   * recording and a playable clip afterwards. Used for recipe video and
+   * comment cooksnaps; profile avatars never use this (image only).
+   */
+  function VideoRecorder(props) {
+      var t = props.t;
+      var maxSeconds = props.maxSeconds || 60;
+      var maxMB = props.maxMB || 80;
+      var onDone = props.onDone || function () {};
+
+      var [busy, setBusy] = useState(false);
+      var [recording, setRecording] = useState(false);
+      var [elapsed, setElapsed] = useState(0);
+      var [preview, setPreview] = useState(null);
+      var [err, setErr] = useState("");
+      var [live, setLive] = useState(null);
+
+      var recorderRef = React.useRef(null);
+      var streamRef = React.useRef(null);
+      var timerRef = React.useRef(null);
+
+      useEffect(function () {
+        return function () {
+          if (timerRef.current) clearInterval(timerRef.current);
+          if (streamRef.current) streamRef.current.getTracks().forEach(function (tr) { tr.stop(); });
+        };
+      }, []);
+
+      async function start() {
+        setErr("");
+        setBusy(true);
+        var handle = window.LMC.api.storage.createVideoRecorder({
+          maxSeconds: maxSeconds,
+          maxMB: maxMB,
+          onStream: function (s) {
+            streamRef.current = s;
+            setLive(s);
+          },
+        });
+        if (handle.error) {
+          setErr(handle.error.message);
+          setBusy(false);
+          return;
+        }
+        recorderRef.current = handle;
+        setRecording(true);
+        setElapsed(0);
+        timerRef.current = setInterval(function () {
+          setElapsed(function (e) { return e + 1; });
+        }, 1000);
+
+        try {
+          var blob = await handle.promise;
+          var url = URL.createObjectURL(blob);
+          setPreview(url);
+          onDone(blob);
+        } catch (e) {
+          setErr(e && e.message ? e.message : t("video.recordFailed"));
+        } finally {
+          setRecording(false);
+          if (timerRef.current) clearInterval(timerRef.current);
+          setBusy(false);
+        }
+      }
+
+      function stop() {
+        if (recorderRef.current) recorderRef.current.stop();
+      }
+
+      function retake() {
+        if (preview) { URL.revokeObjectURL(preview); setPreview(null); }
+      }
+
+      var mm = Math.floor(elapsed / 60);
+      var ss = String(elapsed % 60).padStart(2, "0");
+
+      return html`<div className="video-recorder">
+        ${live ? html`<video className="video-recorder__live" autoPlay muted playsInline
+            srcObject=${live}></video>` : null}
+
+        ${preview
+          ? html`<video className="video-recorder__preview" controls preload="metadata"
+                src=${preview}></video>`
+          : html`<div className="video-recorder__hint">
+              <${Icon} name="camera" size=${16} />
+              ${recording ? t("video.recording", { n: mm + ":" + ss }) : t("video.recordHint")}
+            </div>`}
+
+        ${err ? html`<div className="form-error" role="alert">${err}</div>` : null}
+
+        <div className="video-recorder__actions">
+          ${!preview
+            ? html`<button type="button" className="btn btn--outline btn--sm"
+                  disabled=${busy || recording}
+                  onClick=${start}>
+                <${Icon} name="camera" size=${14} />
+                ${recording ? t("video.stop") : t("video.record")}
+              </button>`
+            : html`<button type="button" className="btn btn--outline btn--sm"
+                  onClick=${retake}>
+                <${Icon} name="refresh" size=${14} />
+                ${t("video.retake")}
+              </button>`}
+          ${recording ? html`<button type="button" className="btn btn--danger btn--sm"
+                onClick=${stop}>
+                <${Icon} name="stop" size=${14} />
+                ${t("video.stop")}
+              </button>` : null}
+        </div>
+      </div>`;
+    }
+
   /* -------------------------------------------------------- Write form */
   function WriteRecipeForm(props) {
     var t = props.t;
@@ -365,7 +483,32 @@
     var [file, setFile] = useState(null);
     var [busy, setBusy] = useState(false);
     var [err, setErr] = useState("");
-    var inputRef = React.useRef(null);
+        var inputRef = React.useRef(null);
+        var videoInputRef = React.useRef(null);
+        var [videoFile, setVideoFile] = useState(null);
+        var [videoPreview, setVideoPreview] = useState(null);
+        var [videoKey, setVideoKey] = useState(0);
+
+        function pickVideo(e) {
+          var f = e.target.files && e.target.files[0];
+          if (videoInputRef.current) videoInputRef.current.value = "";
+          if (!f) return;
+          setErr("");
+          if (!window.LMC.api.storage.isVideo(f)) {
+            setErr(t("write.video.invalid"));
+            return;
+          }
+          if (videoPreview) URL.revokeObjectURL(videoPreview);
+          setVideoFile(f);
+          setVideoPreview(URL.createObjectURL(f));
+        }
+
+        function clearVideo() {
+          if (videoPreview) URL.revokeObjectURL(videoPreview);
+          setVideoFile(null);
+          setVideoPreview(null);
+          setVideoKey(function (k) { return k + 1; });
+        }
 
     async function pickFile(e) {
       var f = e.target.files && e.target.files[0];
@@ -381,44 +524,56 @@
     }
 
     function buildPayload(status) {
-      return {
-        title: title.trim(),
-        description: description.trim(),
-        image_url: imageUrl.trim() || null,
-        cook_minutes: Number(minutes) || 0,
-        servings: Number(servings) || null,
-        status: status,
-      };
-    }
-
-    async function submit(status, event) {
-      if (event) event.preventDefault();
-      if (!title.trim() || !description.trim() || busy) return;
-
-      if (!props.user) {
-        props.onRequestAuth();
-        return;
-      }
-
-      setBusy(true);
-      setErr("");
-      try {
-        var payload = buildPayload(status);
-
-        // an uploaded photo wins over a pasted URL
-        if (file) {
-          var up = await window.LMC.api.storage.upload(file, props.user.id);
-          if (up.error) {
-            setErr(up.error.message || t("toast.error"));
-            return;
-          }
-          payload.image_url = up.url;
+          return {
+            title: title.trim(),
+            description: description.trim(),
+            image_url: imageUrl.trim() || null,
+            video_url: null,
+            cook_minutes: Number(minutes) || 0,
+            servings: Number(servings) || null,
+            status: status,
+          };
         }
 
+        async function submit(status, event) {
+          if (event) event.preventDefault();
+          if (!title.trim() || !description.trim() || busy) return;
+
+          if (!props.user) {
+            props.onRequestAuth();
+            return;
+          }
+
+          setBusy(true);
+          setErr("");
+          try {
+            var payload = buildPayload(status);
+
+            // an uploaded photo wins over a pasted URL
+            if (file) {
+              var up = await window.LMC.api.storage.upload(file, props.user.id);
+              if (up.error) {
+                setErr(up.error.message || t("toast.error"));
+                return;
+              }
+              payload.image_url = up.url;
+            }
+
+            if (videoFile) {
+              var vu = await window.LMC.api.storage.upload(videoFile, props.user.id);
+              if (vu.error) {
+                setErr(vu.error.message || t("toast.error"));
+                return;
+              }
+              payload.video_url = vu.url;
+            }
+
         props.onCreate(payload);
-        setTitle(""); setDescription(""); setImageUrl("");
-        setMinutes(""); setServings(""); setPreview(null); setFile(null);
-        if (inputRef.current) inputRef.current.value = "";
+                setTitle(""); setDescription(""); setImageUrl("");
+                setMinutes(""); setServings(""); setPreview(null); setFile(null);
+                clearVideo();
+                if (inputRef.current) inputRef.current.value = "";
+                if (videoInputRef.current) videoInputRef.current.value = "";
       } finally {
         setBusy(false);
       }
@@ -460,20 +615,60 @@
         </div>
 
         <div className="field">
-          <label className="upload-btn">
-            <${Icon} name="camera" size=${14} />
-            ${t("comments.attach")}
-            <input ref=${inputRef} type="file" accept="image/*" hidden onChange=${pickFile} />
-          </label>
-          ${preview ? html`<div className="composer__preview">
-            <img src=${preview} alt="recipe preview" />
-            <button type="button" className="composer__preview-remove" aria-label=${t("write.action.cancel")}
-                onClick=${function () {
-                  setPreview(null); setFile(null);
-                  if (inputRef.current) inputRef.current.value = "";
-                }}><${Icon} name="close" size=${12} /></button>
-          </div>` : null}
-        </div>
+                  <label className="upload-btn">
+                    <${Icon} name="camera" size=${14} />
+                    ${t("comments.attach")}
+                    <input ref=${inputRef} type="file" accept="image/*" hidden onChange=${pickFile} />
+                  </label>
+                  <label className="upload-btn">
+                              <${Icon} name="camera" size=${14} />
+                              ${t("write.camera")}
+                              <input type="file" accept="image/*" capture="user" hidden
+                                  onChange=${pickFile} />
+                            </label>
+                  ${preview ? html`<div className="composer__preview">
+                    <img src=${preview} alt="recipe preview" />
+                    <button type="button" className="composer__preview-remove" aria-label=${t("write.action.cancel")}
+                        onClick=${function () {
+                          setPreview(null); setFile(null);
+                          if (inputRef.current) inputRef.current.value = "";
+                        }}><${Icon} name="close" size=${12} /></button>
+                  </div>` : null}
+                </div>
+
+                  <div className="field">
+                    <label className="field__label">${t("write.field.video")}</label>
+                    <p className="panel__hint">${t("write.field.video.hint")}</p>
+                    <div style=${{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
+                      <label className="upload-btn">
+                        <${Icon} name="plus" size=${14} />
+                        ${t("write.video.upload")}
+                        <input ref=${videoInputRef} type="file" accept="video/*" hidden onChange=${pickVideo} />
+                      </label>
+                      ${videoFile ? html`<span className="video-recorder__file">
+                        <${Icon} name="play" size=${13} />
+                        ${t("video.attached")}
+                        <button type="button" className="link-btn" onClick=${clearVideo}>
+                          ${t("write.action.cancel")}
+                        </button>
+                      </span>` : null}
+                    </div>
+                    <${VideoRecorder}
+                      key=${videoKey}
+                      t=${t}
+                      maxSeconds=${60}
+                      maxMB=${window.LMC.api.storage.MAX_VIDEO_MB || 80}
+                      onDone=${function (blob) {
+                        if (videoPreview) URL.revokeObjectURL(videoPreview);
+                        setVideoFile(blob);
+                        setVideoPreview(URL.createObjectURL(blob));
+                      }} />
+                    ${videoPreview ? html`<div className="composer__preview composer__preview--video">
+                        <video src=${videoPreview} controls preload="metadata"></video>
+                        <button type="button" className="composer__preview-remove" aria-label=${t("write.action.cancel")}
+                            onClick=${clearVideo}><${Icon} name="close" size=${12} /></button>
+                      </div>` : null}
+                  </div>
 
         <div className="field-row">
           <div className="field" style=${{ marginBottom: 0 }}>
@@ -1014,7 +1209,8 @@
     AccountMenu: AccountMenu,
     RecipeCard: RecipeCard,
     WriteRecipeForm: WriteRecipeForm,
-    ProfilePanel: ProfilePanel,
+        VideoRecorder: VideoRecorder,
+        ProfilePanel: ProfilePanel,
     AuthModal: AuthModal,
     Footer: Footer,
     Toast: Toast,

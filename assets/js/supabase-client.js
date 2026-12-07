@@ -286,8 +286,9 @@
         user_id: "demo-siti",
         author: "Siti Rahma",
         content: "Cooksnap-ku jadi juga! Aku tambahin sedikit terasi, mantap.",
-        cooksnap_image_url: "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&q=80&w=600",
-        created_at: "2026-11-29T10:02:00Z",
+                cooksnap_image_url: "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&q=80&w=600",
+                cooksnap_video_url: null,
+                created_at: "2026-11-29T10:02:00Z",
       },
       {
         id: 902,
@@ -361,17 +362,25 @@
       var dropped = 0;
       // newest first: strip embedded images from the oldest entries
       stripped.comments.forEach(function (c) {
-        if (c.cooksnap_image_url && c.cooksnap_image_url.indexOf("data:") === 0) {
-          c.cooksnap_image_url = null;
-          dropped++;
-        }
-      });
-      stripped.recipes.forEach(function (r, i) {
-        if (i > 1 && r.image_url && r.image_url.indexOf("data:") === 0) {
-          r.image_url = "https://images.unsplash.com/photo-1556909212-d5b604d0c90d?auto=format&fit=crop&q=80&w=900";
-          dropped++;
-        }
-      });
+              if (c.cooksnap_image_url && c.cooksnap_image_url.indexOf("data:") === 0) {
+                c.cooksnap_image_url = null;
+                dropped++;
+              }
+              if (c.cooksnap_video_url && c.cooksnap_video_url.indexOf("data:") === 0) {
+                c.cooksnap_video_url = null;
+                dropped++;
+              }
+            });
+            stripped.recipes.forEach(function (r, i) {
+              if (i > 1 && r.image_url && r.image_url.indexOf("data:") === 0) {
+                r.image_url = "https://images.unsplash.com/photo-1556909212-d5b604d0c90d?auto=format&fit=crop&q=80&w=900";
+                dropped++;
+              }
+              if (r.video_url && r.video_url.indexOf("data:") === 0) {
+                r.video_url = null;
+                dropped++;
+              }
+            });
       try {
         localStorage.setItem(STORE_KEY, JSON.stringify(stripped));
         store = stripped;

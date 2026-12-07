@@ -8,6 +8,7 @@
   var html = window.LMC.ui.html;
   var Avatar = window.LMC.ui.Avatar;
   var Icon = window.LMC.ui.Icon;
+  var VideoRecorder = window.LMC.ui.VideoRecorder;
   var useState = React.useState;
   var useEffect = React.useEffect;
 
@@ -42,7 +43,32 @@
     var [file, setFile] = useState(null);
     var [busy, setBusy] = useState(false);
     var [err, setErr] = useState("");
-    var inputRef = React.useRef(null);
+        var inputRef = React.useRef(null);
+        var videoInputRef = React.useRef(null);
+        var [videoFile, setVideoFile] = useState(null);
+        var [videoPreview, setVideoPreview] = useState(null);
+        var [videoKey, setVideoKey] = useState(0);
+
+        function pickVideo(e) {
+          var f = e.target.files && e.target.files[0];
+          if (videoInputRef.current) videoInputRef.current.value = "";
+          if (!f) return;
+          setErr("");
+          if (!window.LMC.api.storage.isVideo(f)) {
+            setErr(t("comments.video.invalid"));
+            return;
+          }
+          if (videoPreview) URL.revokeObjectURL(videoPreview);
+          setVideoFile(f);
+          setVideoPreview(URL.createObjectURL(f));
+        }
+
+        function clearVideo() {
+          if (videoPreview) URL.revokeObjectURL(videoPreview);
+          setVideoFile(null);
+          setVideoPreview(null);
+          setVideoKey(function (k) { return k + 1; });
+        }
 
     async function pickFile(e) {
       var f = e.target.files && e.target.files[0];
@@ -64,24 +90,36 @@
       setErr("");
       try {
         var cooksnapUrl = null;
-        if (file) {
-          var up = await window.LMC.api.storage.upload(file, props.user.id);
-          if (up.error) {
-            setErr(up.error.message || t("comments.upload.failed"));
-            return;
-          }
-          cooksnapUrl = up.url;
-        }
-        var res = await window.LMC.api.comments.create(
-          props.recipeId, props.user.id, props.user.username, text, cooksnapUrl
-        );
-        if (res.error) {
-          setErr(res.error.message || t("toast.error"));
-          return;
-        }
-        setText(""); setPreview(null); setFile(null);
-        if (inputRef.current) inputRef.current.value = "";
-        props.onPosted(res.data);
+                var cooksnapVideoUrl = null;
+                if (file) {
+                  var up = await window.LMC.api.storage.upload(file, props.user.id);
+                  if (up.error) {
+                    setErr(up.error.message || t("comments.upload.failed"));
+                    return;
+                  }
+                  cooksnapUrl = up.url;
+                }
+                if (videoFile) {
+                  var vu = await window.LMC.api.storage.upload(videoFile, props.user.id);
+                  if (vu.error) {
+                    setErr(vu.error.message || t("comments.upload.failed"));
+                    return;
+                  }
+                  cooksnapVideoUrl = vu.url;
+                }
+                var res = await window.LMC.api.comments.create(
+                  props.recipeId, props.user.id, props.user.username, text,
+                  cooksnapUrl, cooksnapVideoUrl
+                );
+                if (res.error) {
+                  setErr(res.error.message || t("toast.error"));
+                  return;
+                }
+                setText(""); setPreview(null); setFile(null);
+                clearVideo();
+                if (inputRef.current) inputRef.current.value = "";
+                if (videoInputRef.current) videoInputRef.current.value = "";
+                props.onPosted(res.data);
       } finally {
         setBusy(false);
       }
@@ -106,13 +144,41 @@
       <div className="composer__bar">
         <div style=${{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
           <label className="upload-btn">
-            <${Icon} name="camera" size=${14} />
-            ${t("comments.attach")}
-            <input ref=${inputRef} type="file" accept="image/*" hidden
-                onChange=${pickFile} />
-          </label>
-          <span className="composer__hint">${t("comments.attach.hint")}</span>
-        </div>
+                      <${Icon} name="camera" size=${14} />
+                      ${t("comments.attach")}
+                      <input ref=${inputRef} type="file" accept="image/*" hidden
+                          onChange=${pickFile} />
+                    </label>
+                    <label className="upload-btn">
+                      <${Icon} name="camera" size=${14} />
+                      ${t("write.camera")}
+                      <input type="file" accept="image/*" capture="user" hidden
+                          onChange=${pickFile} />
+                    </label>
+                    <label className="upload-btn">
+                      <${Icon} name="play" size=${14} />
+                      ${t("comments.video.upload")}
+                      <input ref=${videoInputRef} type="file" accept="video/*" hidden
+                          onChange=${pickVideo} />
+                    </label>
+                    <span className="composer__hint">${t("comments.attach.hint")}</span>
+                  </div>
+
+                  ${videoFile ? html`<div className="composer__preview composer__preview--video">
+                      <video src=${videoPreview} controls preload="metadata"></video>
+                      <button type="button" className="composer__preview-remove" aria-label=${t("comments.remove")}
+                          onClick=${clearVideo}><${Icon} name="close" size=${12} /></button>
+                    </div>` : null}
+                  <${VideoRecorder}
+                    key=${videoKey}
+                    t=${t}
+                    maxSeconds=${60}
+                    maxMB=${window.LMC.api.storage.MAX_VIDEO_MB || 80}
+                    onDone=${function (blob) {
+                      if (videoPreview) URL.revokeObjectURL(videoPreview);
+                      setVideoFile(blob);
+                      setVideoPreview(URL.createObjectURL(blob));
+                    }} />
 
         <button type="submit" className="btn btn--primary btn--sm"
             disabled=${busy || !text.trim()}
@@ -136,17 +202,24 @@
         <div className="comment__head">
           <span className="comment__author">${c.author}</span>
           <span className="comment__time">${timeAgo(c.created_at, props.lang)}</span>
-          ${c.cooksnap_image_url
-            ? html`<span className="comment__tag"><${Icon} name="camera" size=${10} />${t("comments.cooksnapTag")}</span>`
-            : null}
-          ${canDelete ? html`<button type="button" className="comment__delete"
-              onClick=${function () { props.onDelete(c.id); }}>${t("comments.remove")}</button>` : null}
-        </div>
-        <p className="comment__content">${c.content}</p>
-        ${c.cooksnap_image_url ? html`<div className="comment__cooksnap">
-          <img src=${c.cooksnap_image_url} alt=${"cooksnap by " + c.author} loading="lazy"
-              onClick=${function () { props.onZoom(c.cooksnap_image_url); }} />
-        </div>` : null}
+          ${c.cooksnap_image_url || c.cooksnap_video_url
+                      ? html`<span className="comment__tag">
+                          <${Icon} name=${c.cooksnap_video_url ? "play" : "camera"} size=${10} />
+                          ${c.cooksnap_video_url ? t("comments.videoTag") : t("comments.cooksnapTag")}
+                        </span>`
+                      : null}
+                    ${canDelete ? html`<button type="button" className="comment__delete"
+                        onClick=${function () { props.onDelete(c.id); }}>${t("comments.remove")}</button>` : null}
+                  </div>
+                  <p className="comment__content">${c.content}</p>
+                  ${c.cooksnap_video_url ? html`<div className="comment__cooksnap comment__cooksnap--video">
+                      <video src=${c.cooksnap_video_url} controls preload="metadata"
+                          onClick=${function () { props.onZoom(c.cooksnap_video_url); }}></video>
+                    </div>` : null}
+                  ${c.cooksnap_image_url ? html`<div className="comment__cooksnap">
+                    <img src=${c.cooksnap_image_url} alt=${"cooksnap by " + c.author} loading="lazy"
+                        onClick=${function () { props.onZoom(c.cooksnap_image_url); }} />
+                  </div>` : null}
       </div>
     </article>`;
   }
@@ -190,8 +263,15 @@
       </button>
 
       <div className="detail__hero">
-        <img src=${recipe.image_url} alt=${recipe.title} />
-      </div>
+              ${recipe.video_url && !recipe.image_url
+                ? html`<video src=${recipe.video_url} controls preload="metadata"></video>`
+                : html`<img src=${recipe.image_url} alt=${recipe.title} />`}
+            </div>
+            ${recipe.video_url && recipe.image_url
+              ? html`<div className="detail__video">
+                  <video src=${recipe.video_url} controls preload="metadata"></video>
+                </div>`
+              : null}
 
       <h1 className="detail__title">${recipe.title}</h1>
 

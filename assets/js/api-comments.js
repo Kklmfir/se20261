@@ -28,7 +28,7 @@
 
     var res = await client
       .from("comments")
-      .select("id, recipe_id, user_id, content, cooksnap_image_url, created_at, profiles(username, avatar_url)")
+      .select("id, recipe_id, user_id, content, cooksnap_image_url, cooksnap_video_url, created_at, profiles(username, avatar_url)")
       .eq("recipe_id", recipeId)
       .order("created_at", { ascending: false });
 
@@ -44,6 +44,7 @@
           avatar_url: row.profiles ? row.profiles.avatar_url : null,
           content: row.content,
           cooksnap_image_url: row.cooksnap_image_url,
+          cooksnap_video_url: row.cooksnap_video_url || null,
           created_at: row.created_at,
         };
       }),
@@ -51,7 +52,7 @@
     };
   }
 
-  async function create(recipeId, userId, username, content, cooksnapUrl) {
+  async function create(recipeId, userId, username, content, cooksnapUrl, cooksnapVideoUrl) {
     if (db.isDemo) {
       await delay(200);
       if (!content || !content.trim()) {
@@ -65,6 +66,7 @@
         author: username,
         content: content.trim(),
         cooksnap_image_url: cooksnapUrl || null,
+        cooksnap_video_url: cooksnapVideoUrl || null,
         created_at: new Date().toISOString(),
       };
       s.comments.push(row);
@@ -81,8 +83,9 @@
         user_id: userId,
         content: content.trim(),
         cooksnap_image_url: cooksnapUrl || null,
+        cooksnap_video_url: cooksnapVideoUrl || null,
       })
-      .select("id, recipe_id, user_id, content, cooksnap_image_url, created_at")
+      .select("id, recipe_id, user_id, content, cooksnap_image_url, cooksnap_video_url, created_at")
       .single();
 
     if (res.error) return { data: null, error: res.error };

@@ -519,11 +519,15 @@
       var store = window.LMC.db.demo.store();
       var touched = 0;
       store.recipes.forEach(function (r) {
-        if (r.user_id === userId) { r.user_id = null; r.author = null; touched++; }
-      });
-      store.comments.forEach(function (c) {
-        if (c.user_id === userId) { c.user_id = null; c.author = null; c.cooksnap_image_url = null; touched++; }
-      });
+              if (r.user_id === userId) { r.user_id = null; r.author = null; r.video_url = null; touched++; }
+            });
+            store.comments.forEach(function (c) {
+              if (c.user_id === userId) {
+                c.user_id = null; c.author = null;
+                c.cooksnap_image_url = null; c.cooksnap_video_url = null;
+                touched++;
+              }
+            });
 
       // 4. personal data goes: likes, bookmarks
       store.likes = store.likes.filter(function (l) { return l.user_id !== userId; });

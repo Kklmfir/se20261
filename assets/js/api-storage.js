@@ -59,46 +59,214 @@
   }
 
   function randomName(ext) {
-    return (
-      Date.now().toString(36) +
-      "-" +
-      Math.random().toString(36).slice(2, 8) +
-      "." +
-      (ext || "jpg")
-    );
-  }
-
-  /**
-   * Upload a File. Returns { url, error }.
-   * Live mode: Supabase Storage under <uid>/<filename>.
-   * Demo mode: compressed data URL held in memory/localStorage.
-   */
-  async function upload(file, userId) {
-    var compressed;
-    try {
-      compressed = await compress(file);
-    } catch (e) {
-      return { url: null, error: { message: e.message } };
+      return (
+        Date.now().toString(36) +
+        "-" +
+        Math.random().toString(36).slice(2, 8) +
+        "." +
+        (ext || "jpg")
+      );
     }
 
-    if (db.isDemo) {
-      return { url: compressed.dataUrl, error: null, demo: true };
+    /* ------------------------------------------------------------ media */
+
+    var MAX_VIDEO_MB = 80;
+    var MAX_DEMO_VIDEO_MB = 3;
+
+    function isVideo(file) {
+      return !!(file && /^video\//.test(file.type));
     }
 
-    if (!userId) return { url: null, error: { message: "Not signed in." } };
+    function extFromMime(type) {
+      return (
+        {
+          "video/webm": "webm",
+          "video/mp4": "mp4",
+          "video/ogg": "ogv",
+          "video/x-matroska": "mkv",
+        }[type] || "webm"
+      );
+    }
 
-    var blob = dataUrlToBlob(compressed.dataUrl);
-    var path = userId + "/" + randomName("jpg");
+    function fileToDataURL(file) {
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onerror = function () { reject(new Error("Could not read the file.")); };
+        reader.onload = function () { resolve(reader.result); };
+        reader.readAsDataURL(file);
+      });
+    }
 
-    var up = await client.storage
-      .from(db.config.STORAGE_BUCKET)
-      .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+    /**
+     * Upload a video File/Blob. Live mode stores the original in the public
+     * bucket (client-side transcoding is not reliable across browsers);
+     * demo mode stores a data URL, capped because localStorage is small.
+     */
+    function uploadVideo(file, userId) {
+      if (!file || !isVideo(file)) {
+        return Promise.resolve({
+          url: null,
+          error: { message: "Please choose a video file." },
+        });
+      }
+      var limit = db.isDemo ? MAX_DEMO_VIDEO_MB : MAX_VIDEO_MB;
+      if (file.size > limit * 1024 * 1024) {
+        return Promise.resolve({
+          url: null,
+          error: {
+            message: db.isDemo
+              ? "Video too large for demo (max " + MAX_DEMO_VIDEO_MB + " MB)."
+              : "Video too large (max " + MAX_VIDEO_MB + " MB).",
+          },
+        });
+      }
 
-    if (up.error) return { url: null, error: up.error };
+      if (db.isDemo) {
+        return fileToDataURL(file).then(function (url) {
+          return { url: url, error: null, demo: true };
+        });
+      }
 
-    var pub = client.storage.from(db.config.STORAGE_BUCKET).getPublicUrl(path);
-    return { url: pub.data.publicUrl, error: null, path: path };
-  }
+      if (!userId) {
+        return Promise.resolve({ url: null, error: { message: "Not signed in." } });
+      }
+
+      var path = userId + "/video-" + randomName(extFromMime(file.type));
+      return client.storage
+        .from(db.config.STORAGE_BUCKET)
+        .upload(path, file, { contentType: file.type, upsert: false })
+        .then(function (up) {
+          if (up.error) return { url: null, error: up.error };
+          var pub = client.storage.from(db.config.STORAGE_BUCKET).getPublicUrl(path);
+          return { url: pub.data.publicUrl, error: null, path: path };
+        });
+    }
+
+    function pickVideoMime() {
+      if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+      var candidates = [
+        "video/webm;codecs=vp9,opus",
+        "video/webm;codecs=vp8,opus",
+        "video/webm",
+        "video/mp4",
+      ];
+      for (var i = 0; i < candidates.length; i++) {
+        try {
+          if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+        } catch (e) { /* ignore */ }
+      }
+      return "";
+    }
+
+    /**
+     * Record a short clip from the camera + microphone and resolve with a Blob.
+     * Returns a handle: { promise, stop(), stream(), error }.
+     * The UI shows the live stream (stream()) and a timer while recording.
+     */
+    function createVideoRecorder(opts) {
+      opts = opts || {};
+      var maxSeconds = opts.maxSeconds || 60;
+      var maxMB = opts.maxMB || MAX_VIDEO_MB;
+      var stream = null;
+      var recorder = null;
+      var chunks = [];
+      var timer = null;
+      var mime = "";
+
+      var resolveFn;
+      var rejectFn;
+      var promise = new Promise(function (res, rej) { resolveFn = res; rejectFn = rej; });
+
+      var handle = {
+        promise: promise,
+        stream: function () { return stream; },
+        stop: function () {
+          if (recorder && recorder.state !== "inactive") {
+            try { recorder.stop(); } catch (e) { /* already stopped */ }
+          }
+        },
+      };
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        handle.error = new Error("Camera/microphone is not available.");
+        return handle;
+      }
+      if (typeof MediaRecorder === "undefined") {
+        handle.error = new Error("Video recording is not supported on this device.");
+        return handle;
+      }
+
+      navigator.mediaDevices
+        .getUserMedia({ video: { facingMode: "user" }, audio: true })
+        .then(function (s) {
+          stream = s;
+          if (opts.onStream) {
+            try { opts.onStream(s); } catch (e) { /* non-fatal */ }
+          }
+          mime = pickVideoMime();
+          recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+          chunks = [];
+          recorder.ondataavailable = function (e) {
+            if (e.data && e.data.size) chunks.push(e.data);
+          };
+          recorder.onstop = function () {
+            if (timer) clearTimeout(timer);
+            if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+            var blob = new Blob(chunks, {
+              type: recorder.mimeType || mime || "video/webm",
+            });
+            if (blob.size > maxMB * 1024 * 1024) {
+              rejectFn(new Error("Video too large (max " + maxMB + " MB)."));
+              return;
+            }
+            resolveFn(blob);
+          };
+          recorder.start(250);
+          if (maxSeconds > 0) {
+            timer = setTimeout(function () { handle.stop(); }, maxSeconds * 1000);
+          }
+        })
+        .catch(function (err) {
+          rejectFn(err || new Error("Could not access camera/microphone."));
+        });
+
+      return handle;
+    }
+
+    /**
+     * Upload a File. Returns { url, error }.
+     * Images are downscaled/compressed; videos are uploaded as-is.
+     * Live mode: Supabase Storage under <uid>/<filename>.
+     * Demo mode: data URL held in memory/localStorage.
+     */
+    async function upload(file, userId) {
+          if (isVideo(file)) return uploadVideo(file, userId);
+
+          var compressed;
+          try {
+            compressed = await compress(file);
+          } catch (e) {
+            return { url: null, error: { message: e.message } };
+          }
+
+          if (db.isDemo) {
+            return { url: compressed.dataUrl, error: null, demo: true };
+          }
+
+          if (!userId) return { url: null, error: { message: "Not signed in." } };
+
+          var blob = dataUrlToBlob(compressed.dataUrl);
+          var path = userId + "/" + randomName("jpg");
+
+          var up = await client.storage
+            .from(db.config.STORAGE_BUCKET)
+            .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+
+          if (up.error) return { url: null, error: up.error };
+
+          var pub = client.storage.from(db.config.STORAGE_BUCKET).getPublicUrl(path);
+          return { url: pub.data.publicUrl, error: null, path: path };
+        }
 
   /* --------------------------------------------------- avatars */
 
@@ -188,12 +356,16 @@
   }
 
   window.LMC.api = window.LMC.api || {};
-  window.LMC.api.storage = {
-    upload: upload,
-    uploadAvatar: uploadAvatar,
-    compress: compress,
-    compressAvatar: compressAvatar,
-    MAX_EDGE: MAX_EDGE,
-    AVATAR_EDGE: AVATAR_EDGE,
-  };
+    window.LMC.api.storage = {
+      upload: upload,
+      uploadAvatar: uploadAvatar,
+      uploadVideo: uploadVideo,
+      createVideoRecorder: createVideoRecorder,
+      compress: compress,
+      compressAvatar: compressAvatar,
+      isVideo: isVideo,
+      MAX_VIDEO_MB: MAX_VIDEO_MB,
+      MAX_EDGE: MAX_EDGE,
+      AVATAR_EDGE: AVATAR_EDGE,
+    };
 })();
