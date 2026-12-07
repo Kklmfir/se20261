@@ -61,6 +61,11 @@ begin
   end if;
 end $$;
 
+-- Media: a recipe/comment may carry a video alongside (or instead of) a photo.
+-- Videos are stored as-is in the public bucket; images stay compressed.
+alter table public.recipes add column if not exists video_url text;
+alter table public.comments add column if not exists cooksnap_video_url text;
+
 -- ------------------------------------------------------------
 -- 1b. deleted_accounts  (tombstone)
 -- ------------------------------------------------------------
@@ -111,9 +116,10 @@ create table if not exists public.recipes (
   user_id       uuid not null references public.profiles(id) on delete cascade,
   title         varchar(255) not null,
   description   text,
-  image_url     text,
-  status        varchar(20) not null default 'published'
-                  check (status in ('draft','published')),
+    image_url     text,
+    video_url     text,
+    status        varchar(20) not null default 'published'
+                    check (status in ('draft','published')),
   cook_minutes  integer default 0,
   servings      integer,
   -- denormalised counters kept in sync by triggers (cheap feed queries)
@@ -141,9 +147,10 @@ create table if not exists public.comments (
   user_id            uuid   not null references public.profiles(id) on delete cascade,
   recipe_id          bigint not null references public.recipes(id)  on delete cascade,
   content            text   not null,
-  cooksnap_image_url text,
-  created_at         timestamptz not null default now()
-);
+    cooksnap_image_url text,
+    cooksnap_video_url text,
+    created_at         timestamptz not null default now()
+  );
 
 -- ------------------------------------------------------------
 -- 6. bookmarks  (save for later)

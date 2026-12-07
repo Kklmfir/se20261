@@ -34,7 +34,7 @@
 
     var res = await client
       .from("recipes")
-      .select("id, title, description, image_url, status, cook_minutes, servings, like_count, comment_count, created_at, user_id, profiles(username, avatar_url)")
+      .select("id, title, description, image_url, video_url, status, cook_minutes, servings, like_count, comment_count, created_at, user_id, profiles(username, avatar_url)")
       .eq("status", "published")
       .order("created_at", { ascending: false })
       .limit(60);
@@ -47,8 +47,9 @@
         user_id: row.user_id,
         title: row.title,
         description: row.description,
-        image_url: row.image_url,
-        status: row.status,
+                image_url: row.image_url,
+                video_url: row.video_url || null,
+                status: row.status,
         cook_minutes: row.cook_minutes,
         servings: row.servings,
         author: row.profiles ? row.profiles.username : "—",
@@ -73,8 +74,9 @@
         title: payload.title,
         description: payload.description,
         image_url: payload.image_url ||
-          "https://images.unsplash.com/photo-1556909212-d5b604d0c90d?auto=format&fit=crop&q=80&w=900",
-        status: payload.status || "published",
+                  "https://images.unsplash.com/photo-1556909212-d5b604d0c90d?auto=format&fit=crop&q=80&w=900",
+                video_url: payload.video_url || null,
+                status: payload.status || "published",
         cook_minutes: payload.cook_minutes || 0,
         servings: payload.servings || null,
         author: session ? session.username : "Kamu",
@@ -98,8 +100,9 @@
         user_id: user.id,
         title: payload.title,
         description: payload.description,
-        image_url: payload.image_url,
-        status: payload.status || "published",
+                image_url: payload.image_url,
+                video_url: payload.video_url || null,
+                status: payload.status || "published",
         cook_minutes: payload.cook_minutes || 0,
         servings: payload.servings || null,
       })
