@@ -129,6 +129,25 @@ create table if not exists public.recipes (
   updated_at    timestamptz not null default now()
 );
 
+-- Columns added after the first release. `create table if not exists` is a
+-- no-op on an existing table, so every later column needs its own
+-- idempotent ALTER. Without these the live database keeps the original
+-- shape and the feed query fails with SQLSTATE 42703.
+alter table public.recipes add column if not exists image_url     text;
+alter table public.recipes add column if not exists video_url     text;
+alter table public.recipes add column if not exists cook_minutes  integer default 0;
+alter table public.recipes add column if not exists servings      integer;
+alter table public.recipes add column if not exists like_count    integer not null default 0;
+alter table public.recipes add column if not exists comment_count integer not null default 0;
+alter table public.recipes add column if not exists created_at    timestamptz not null default now();
+alter table public.recipes add column if not exists updated_at    timestamptz not null default now();
+
+-- Structured content that the detail view renders. Kept as columns so the
+-- recipe row stays self-contained; the ingredient vocabulary itself lives in
+-- public.ingredients and public.recipe_ingredients.
+alter table public.recipes add column if not exists category varchar(100);
+alter table public.recipes add column if not exists steps     jsonb;
+
 -- ------------------------------------------------------------
 -- 4. recipe_ingredients  (m:n junction, carries the quantity)
 -- ------------------------------------------------------------
@@ -150,7 +169,12 @@ create table if not exists public.comments (
     cooksnap_image_url text,
     cooksnap_video_url text,
     created_at         timestamptz not null default now()
-  );
+    );
+
+    -- Columns added after the first release (see the note on public.recipes).
+    alter table public.comments add column if not exists cooksnap_image_url text;
+    alter table public.comments add column if not exists cooksnap_video_url text;
+    alter table public.comments add column if not exists created_at         timestamptz not null default now();
 
 -- ------------------------------------------------------------
 -- 6. bookmarks  (save for later)
@@ -173,7 +197,81 @@ create table if not exists public.likes (
 );
 
 -- ------------------------------------------------------------
--- 8. Account deletion: keep public content, drop personal data
+-- 8. notifications  (likes and comments on your own recipes)
+-- ------------------------------------------------------------
+-- One row per event. The recipient is the recipe author; the actor is
+-- whoever liked or commented. Rows disappear with the recipient.
+create table if not exists public.notifications (
+  id          bigint generated always as identity primary key,
+  user_id     uuid   not null references public.profiles(id) on delete cascade,
+  actor_id    uuid   references public.profiles(id) on delete set null,
+  actor_name  varchar(255),
+  type        varchar(20) not null check (type in ('like','comment')),
+  recipe_id   bigint references public.recipes(id) on delete cascade,
+  comment_id  bigint references public.comments(id) on delete cascade,
+  message     text,
+  is_read     boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists idx_notifications_user on public.notifications(user_id, created_at desc);
+create index if not exists idx_notifications_unread on public.notifications(user_id) where is_read = false;
+
+-- A like or a comment on somebody else's recipe notifies the author.
+-- Self-interactions are skipped: you are not notified about your own actions.
+create or replace function public.notify_recipe_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  owner_id   uuid;
+  actor_name varchar(255);
+  ntype      varchar(20);
+  new_comment_id bigint;
+begin
+  if tg_table_name = 'likes' then
+    ntype := 'like';
+  else
+    ntype := 'comment';
+    new_comment_id := new.id;
+  end if;
+
+  select r.user_id into owner_id
+    from public.recipes r
+   where r.id = new.recipe_id;
+
+  -- No owner, or the actor is the owner: nothing to notify.
+  if owner_id is null or owner_id = new.user_id then
+    return new;
+  end if;
+
+  select username into actor_name from public.profiles where id = new.user_id;
+
+  insert into public.notifications
+    (user_id, actor_id, actor_name, type, recipe_id, comment_id, message)
+  values
+    (owner_id, new.user_id, actor_name, ntype, new.recipe_id, new_comment_id,
+     case ntype
+       when 'like'    then actor_name || ' liked your recipe.'
+       when 'comment' then actor_name || ' commented on your recipe.'
+     end);
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_notify_like on public.likes;
+create trigger trg_notify_like after insert on public.likes
+  for each row execute function public.notify_recipe_activity();
+
+drop trigger if exists trg_notify_comment on public.comments;
+create trigger trg_notify_comment after insert on public.comments
+  for each row execute function public.notify_recipe_activity();
+
+-- ------------------------------------------------------------
+-- 9. Account deletion: keep public content, drop personal data
 -- ------------------------------------------------------------
 -- Option C. Deleting an account must not erase the community's recipes or
 -- comments, so recipes.user_id and comments.user_id become nullable and are
@@ -313,6 +411,7 @@ alter table public.recipe_ingredients enable row level security;
 alter table public.comments           enable row level security;
 alter table public.bookmarks          enable row level security;
 alter table public.likes              enable row level security;
+alter table public.notifications      enable row level security;
 alter table public.deleted_accounts   enable row level security;
 alter table public.auth_codes         enable row level security;
 
@@ -351,10 +450,16 @@ create policy "profiles self update" on public.profiles
 -- ---------- ingredients ----------
 drop policy if exists "ingredients readable by all" on public.ingredients;
 drop policy if exists "ingredients admin write"     on public.ingredients;
+drop policy if exists "ingredients insert by user"   on public.ingredients;
 create policy "ingredients readable by all" on public.ingredients
   for select using (true);
 create policy "ingredients admin write" on public.ingredients
   for all using (public.is_admin()) with check (public.is_admin());
+-- Any signed-in author may add a new term to the shared vocabulary when
+-- writing a recipe. Only the name is accepted; editing or removing an
+-- existing term stays an administrator action.
+create policy "ingredients insert by user" on public.ingredients
+  for insert with check (auth.uid() is not null);
 
 -- ---------- recipes ----------
 drop policy if exists "recipes published or own" on public.recipes;
@@ -411,6 +516,16 @@ create policy "likes readable by all" on public.likes
   for select using (true);
 create policy "likes own write" on public.likes
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- ---------- notifications ----------
+-- Only the recipient sees their own notifications. Writes happen through the
+-- database trigger, so clients never insert into this table directly.
+drop policy if exists "notifications own read"   on public.notifications;
+drop policy if exists "notifications own update" on public.notifications;
+create policy "notifications own read" on public.notifications
+  for select using (auth.uid() = user_id);
+create policy "notifications own update" on public.notifications
+  for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- ------------------------------------------------------------
 -- Account deletion + verification codes
