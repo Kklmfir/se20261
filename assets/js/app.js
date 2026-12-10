@@ -73,6 +73,10 @@
     var [loading, setLoading] = useState(true);
     var [query, setQuery] = useState("");
     var [sort, setSort] = useState("all");
+    var [ingredientFilter, setIngredientFilter] = useState("");
+    var [notifications, setNotifications] = useState([]);
+    var [notifKey, setNotifKey] = useState(0);
+    var [feedError, setFeedError] = useState(null);
     var [likeIds, setLikeIds] = useState([]);
     var [savedIds, setSavedIds] = useState([]);
     var [toast, setToast] = useState("");
@@ -87,7 +91,12 @@
       return LMC.api.recipes.list().then(function (res) {
         setRecipes(res.data || []);
         setLoading(false);
-        if (res.error) console.error("[Let Me Cook] feed:", res.error);
+        if (res.error) {
+          console.error("[Let Me Cook] feed:", res.error);
+          setFeedError(res.error);
+        } else {
+          setFeedError(null);
+        }
       });
     }, []);
 
@@ -164,6 +173,15 @@
       }
     }, [user, t, showToast, loadFeed, navigate]);
 
+    var updateRecipe = useCallback(async function (id, payload) {
+      if (!requireUser()) return;
+      var res = await LMC.api.recipes.update(id, payload);
+      if (res.error) { showToast(t("toast.error")); return; }
+      showToast(t("write.toast.updated"));
+      await loadFeed();
+      navigate("detail", String(id));
+    }, [user, t, showToast, loadFeed, navigate]);
+
     var deleteRecipe = useCallback(async function (id) {
       if (!window.confirm(t("detail.delete.confirm"))) return;
       var res = await LMC.api.recipes.remove(id);
@@ -179,23 +197,60 @@
       navigate("home");
     }
 
+    /* Load the signed-in user's notifications so the sidebar badge and the
+       notifications page stay in sync. */
+    useEffect(function () {
+      if (!user) { setNotifications([]); return; }
+      var cancelled = false;
+      window.LMC.api.notifications.list().then(function (res) {
+        if (!cancelled) setNotifications(res.data || []);
+      });
+      return function () { cancelled = true; };
+    }, [user, notifKey]);
+
     /* -------------------------- filtering ------------------------ */
+    /* Search matches every word of the query, across the title, the
+       description, the author, the category, the ingredient names and
+       the cooking steps. An empty query matches everything. */
+    function matchesWords(haystack, words) {
+      var text = haystack.toLowerCase();
+      return words.every(function (w) { return text.indexOf(w) !== -1; });
+    }
+
     var visible = useMemo(function () {
-      var q = query.trim().toLowerCase();
+      var words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
       var list = recipes.slice();
-      if (q) {
+
+      if (words.length) {
         list = list.filter(function (r) {
-          return (r.title + " " + (r.description || "") + " " + (r.author || ""))
-            .toLowerCase().indexOf(q) !== -1;
+          var haystack = [
+            r.title || "",
+            r.description || "",
+            r.author || "",
+            r.category || "",
+            (r.steps || []).join(" "),
+            (r.ingredients || []).map(function (i) { return i.name + " " + (i.quantity || ""); }).join(" "),
+          ].join(" ");
+          return matchesWords(haystack, words);
         });
       }
+
+      if (ingredientFilter) {
+        var wanted = ingredientFilter.toLowerCase();
+        list = list.filter(function (r) {
+          return (r.ingredients || []).some(function (i) {
+            return i.name.toLowerCase() === wanted;
+          });
+        });
+      }
+
       if (sort === "popular") list.sort(function (a, b) { return (b.likes || 0) - (a.likes || 0); });
       if (sort === "quick") {
         list = list.filter(function (r) { return (r.cook_minutes || 0) <= 30; });
         list.sort(function (a, b) { return (a.cook_minutes || 0) - (b.cook_minutes || 0); });
       }
       return list;
-    }, [recipes, query, sort]);
+    }, [recipes, query, sort, ingredientFilter]);
 
     var byId = useCallback(function (ids) {
       return ids.map(function (id) {
@@ -215,10 +270,27 @@
       return Object.keys(seen).map(function (k) { return seen[k]; });
     }, [recipes]);
 
+    /* The ingredients actually used by the loaded recipes, with how many
+       recipes use each one. This drives the ingredient filter. */
+    var ingredientIndex = useMemo(function () {
+      var seen = {};
+      recipes.forEach(function (r) {
+        (r.ingredients || []).forEach(function (i) {
+          if (!i.name) return;
+          if (!seen[i.name]) seen[i.name] = { name: i.name, count: 0 };
+          seen[i.name].count += 1;
+        });
+      });
+      return Object.keys(seen)
+        .map(function (k) { return seen[k]; })
+        .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+    }, [recipes]);
+
     var counts = {
       recipes: recipes.length,
       bookmarks: savedIds.length,
       likes: likeIds.length,
+      notifications: notifications.filter(function (n) { return !n.is_read; }).length,
     };
 
     /* ---------------------------- views -------------------------- */
@@ -304,6 +376,29 @@
               })}
             </div>
           </div>
+
+          ${ingredientIndex.length
+            ? html`<div className="filter-row filter-row--ingredients">
+                <span className="filter-row__label">${t("feed.filter.ingredient")}</span>
+                <button type="button" className="filter-chip"
+                    aria-pressed=${ingredientFilter === "" ? "true" : "false"}
+                    onClick=${function () { setIngredientFilter(""); }}>${t("feed.filter.ingredient.all")}</button>
+                ${ingredientIndex.map(function (i) {
+                  return html`<button key=${i.name} type="button" className="filter-chip"
+                      aria-pressed=${ingredientFilter === i.name ? "true" : "false"}
+                      title=${t("feed.filter.ingredient.count", { n: i.count })}
+                      onClick=${function () {
+                        setIngredientFilter(ingredientFilter === i.name ? "" : i.name);
+                      }}>${i.name}</button>`;
+                })}
+              </div>`
+            : null}
+
+          ${feedError ? html`<div className="form-error" role="alert">
+            <strong>${t("feed.error.title")}</strong>
+            <span>${t("feed.error.hint")}</span>
+            ${feedError.message || feedError.code ? html`<code className="form-error__code">${feedError.code || ""} ${feedError.message || ""}</code>` : null}
+          </div>` : null}
 
           <${Grid} items=${visible} loading=${loading} />
         </section>
@@ -395,6 +490,7 @@
         onBack=${function () { navigate("home"); }}
         onToggleLike=${function () { toggleLike(recipe.id); }}
         onToggleSave=${function () { toggleSave(recipe.id); }}
+        onEdit=${function () { navigate("edit", String(recipe.id)); }}
         onDelete=${function () { deleteRecipe(recipe.id); }}
         onRequestAuth=${function () { setAuthOpen(true); }}
         onCommentAdded=${function () {
@@ -414,6 +510,54 @@
       if (route.name === "write") {
         return html`<${LMC.ui.WriteRecipeForm} t=${t} onCreate=${createRecipe}
             user=${user} onRequestAuth=${function () { setAuthOpen(true); }} />`;
+      }
+      if (route.name === "edit") {
+        var target = recipes.find(function (r) { return String(r.id) === String(route.id); });
+        if (!target) {
+          return html`<div className="empty-state" style=${{ marginTop: "2rem" }}>
+            <strong>${t("search.empty.title")}</strong>
+            <button type="button" className="btn btn--outline btn--sm"
+                style=${{ marginTop: "1rem" }}
+                onClick=${function () { navigate("home"); }}>${t("detail.back")}</button>
+          </div>`;
+        }
+        var owns = user && (String(user.id) === String(target.user_id) || user.role === "admin");
+        if (!owns) {
+          return html`<div className="empty-state" style=${{ marginTop: "2rem" }}>
+            <p>${t("write.editForbidden")}</p>
+            <button type="button" className="btn btn--outline btn--sm"
+                style=${{ marginTop: "1rem" }}
+                onClick=${function () { navigate("detail", String(target.id)); }}>${t("detail.back")}</button>
+          </div>`;
+        }
+        return html`<${LMC.ui.WriteRecipeForm} t=${t} recipe=${target}
+            user=${user} onSave=${updateRecipe}
+            onCancel=${function () { navigate("detail", String(target.id)); }}
+            onRequestAuth=${function () { setAuthOpen(true); }} />`;
+      }
+      if (route.name === "notifications") {
+        if (!user) {
+          return html`<div className="empty-state" style=${{ marginTop: "2rem" }}>
+            <p>${t("notif.signinRequired")}</p>
+            <button type="button" className="btn btn--outline btn--sm"
+                style=${{ marginTop: "1rem" }}
+                onClick=${function () { setAuthOpen(true); }}>${t("auth.signin")}</button>
+          </div>`;
+        }
+        return html`<${LMC.ui.NotificationsPanel} t=${t} lang=${tl.lang} reloadKey=${notifKey}
+            onChanged=${function () { setNotifKey(function (k) { return k + 1; }); }} />`;
+      }
+      if (route.name === "my-comments") {
+        if (!user) {
+          return html`<div className="empty-state" style=${{ marginTop: "2rem" }}>
+            <p>${t("myComments.signinRequired")}</p>
+            <button type="button" className="btn btn--outline btn--sm"
+                style=${{ marginTop: "1rem" }}
+                onClick=${function () { setAuthOpen(true); }}>${t("auth.signin")}</button>
+          </div>`;
+        }
+        return html`<${LMC.ui.MyCommentsPanel} t=${t} lang=${tl.lang} user=${user} reloadKey=${notifKey}
+            onOpenRecipe=${function (id) { navigate("detail", String(id)); }} />`;
       }
       if (route.name === "profile") {
         return html`<${LMC.ui.ProfilePanel} t=${t} user=${profile || user} stats=${counts}

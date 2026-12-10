@@ -25,6 +25,8 @@
     user: html`<circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"></path>`,
     clock: html`<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>`,
     close: html`<path d="M6 6l12 12M18 6L6 18"></path>`,
+    check: html`<path d="M20 6L9 17l-5-5"></path>`,
+    edit: html`<path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>`,
     chef: html`<path d="M6 20h12M7 20v-3M17 20v-3M6 9a3 3 0 1 1 2-5.2A3.5 3.5 0 0 1 12 2a3.5 3.5 0 0 1 4 1.8A3 3 0 1 1 18 9v8H6V9Z"></path>`,
     back: html`<path d="M15 5l-7 7 7 7"></path>`,
     camera: html`<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"></path><circle cx="12" cy="13.5" r="3.2"></circle>`,
@@ -156,6 +158,8 @@
           { id: "write", label: t("nav.write"), icon: "plus" },
           { id: "saved", label: t("side.saved"), icon: "bookmark", count: count.bookmarks },
           { id: "liked", label: t("side.liked"), icon: "heart", count: count.likes },
+          { id: "notifications", label: t("nav.notifications"), icon: "bell", count: count.notifications },
+          { id: "my-comments", label: t("nav.myComments"), icon: "comment" },
         ],
       },
       {
@@ -168,7 +172,13 @@
       },
     ];
 
-    return html`<aside className="sidebar" data-mobile-open=${props.mobileOpen ? "true" : "false"}
+    return html`${[
+      props.mobileOpen
+        ? html`<button key="backdrop" type="button" className="sidebar__backdrop"
+            aria-label=${t("side.menu")}
+            onClick=${function () { props.onCloseMobile && props.onCloseMobile(); }}></button>`
+        : null,
+      html`<aside key="sidebar" className="sidebar" data-mobile-open=${props.mobileOpen ? "true" : "false"}
         aria-label=${t("nav.home")}>
       <div className="sidebar__head">
         <button className="sidebar__brand" onClick=${function () { props.onNavigate("home"); }}
@@ -210,7 +220,8 @@
           })}
         </div>`;
       })}
-    </aside>`;
+      </aside>`,
+    ]}`;
   }
 
   /* ------------------------------------------------------------ Topbar */
@@ -221,8 +232,7 @@
     return html`<header className="topbar">
       <button type="button" className="icon-btn topbar__menu"
           aria-label=${t("side.menu")}
-          onClick=${props.onToggleMobile}
-          style=${{ display: "none" }}>
+          onClick=${props.onToggleMobile}>
         <${Icon} name="menu" size=${18} />
       </button>
 
@@ -472,24 +482,104 @@
     }
 
   /* -------------------------------------------------------- Write form */
+  /* The categories a recipe can be filed under. Kept in one place so the
+     write form and the category tiles agree on the same vocabulary. */
+  var CATEGORY_OPTIONS = [
+    "Nasi & Mie",
+    "Sup",
+    "Ayam",
+    "Daging",
+    "Ikan & Seafood",
+    "Sayur",
+    "Camilan",
+    "Manisan",
+    "Minuman",
+    "Lainnya",
+  ];
+
   function WriteRecipeForm(props) {
     var t = props.t;
-    var [title, setTitle] = useState("");
-    var [description, setDescription] = useState("");
-    var [imageUrl, setImageUrl] = useState("");
-    var [minutes, setMinutes] = useState("");
-    var [servings, setServings] = useState("");
+    /* `props.recipe` is set when editing an existing recipe. The form then
+       pre-fills every field and submits through `props.onSave`. */
+    var editing = !!props.recipe;
+    var initial = props.recipe || {};
+
+    var [title, setTitle] = useState(initial.title || "");
+    var [description, setDescription] = useState(initial.description || "");
+    var [imageUrl, setImageUrl] = useState(initial.image_url || "");
+    var [minutes, setMinutes] = useState(String(initial.cook_minutes || ""));
+    var [servings, setServings] = useState(initial.servings != null ? String(initial.servings) : "");
     var [preview, setPreview] = useState(null);
     var [file, setFile] = useState(null);
     var [busy, setBusy] = useState(false);
     var [err, setErr] = useState("");
-        var inputRef = React.useRef(null);
-        var videoInputRef = React.useRef(null);
-        var [videoFile, setVideoFile] = useState(null);
-        var [videoPreview, setVideoPreview] = useState(null);
-        var [videoKey, setVideoKey] = useState(0);
+    var [category, setCategory] = useState(initial.category || "");
+    var [stepsText, setStepsText] = useState((initial.steps || []).join("\n"));
+    var [ingredients, setIngredients] = useState(initial.ingredients || []);
+    var [newIngredientName, setNewIngredientName] = useState("");
+    var [newIngredientQty, setNewIngredientQty] = useState("");
+    var [vocabulary, setVocabulary] = useState([]);
+    var inputRef = React.useRef(null);
+    var videoInputRef = React.useRef(null);
+    var [videoFile, setVideoFile] = useState(null);
+    var [videoPreview, setVideoPreview] = useState(initial.video_url || null);
+    var [videoKey, setVideoKey] = useState(0);
 
-        function pickVideo(e) {
+    /* The shared ingredient vocabulary, used for the autocomplete. */
+    React.useEffect(function () {
+      var cancelled = false;
+      window.LMC.api.recipes.ingredientNames().then(function (res) {
+        if (!cancelled && res && res.data) setVocabulary(res.data);
+      });
+      return function () { cancelled = true; };
+    }, []);
+
+    /* Switching to another recipe resets the form to that recipe's values. */
+    React.useEffect(function () {
+      setTitle(initial.title || "");
+      setDescription(initial.description || "");
+      setImageUrl(initial.image_url || "");
+      setMinutes(String(initial.cook_minutes || ""));
+      setServings(initial.servings != null ? String(initial.servings) : "");
+      setCategory(initial.category || "");
+      setStepsText((initial.steps || []).join("\n"));
+      setIngredients(initial.ingredients || []);
+      setPreview(null);
+      setFile(null);
+      setVideoFile(null);
+      setVideoPreview(initial.video_url || null);
+      setNewIngredientName("");
+      setNewIngredientQty("");
+    }, [initial.id]);
+
+    function addIngredient(name, quantity) {
+      var clean = String(name || "").trim();
+      if (!clean) return;
+      setIngredients(function (list) {
+        var exists = list.some(function (i) {
+          return i.name.toLowerCase() === clean.toLowerCase();
+        });
+        if (exists) return list;
+        return list.concat([{ name: clean, quantity: String(quantity || "").trim() }]);
+      });
+    }
+
+    function updateIngredient(index, patch) {
+      setIngredients(function (list) {
+        return list.map(function (item, i) {
+          if (i !== index) return item;
+          return Object.assign({}, item, patch);
+        });
+      });
+    }
+
+    function removeIngredient(index) {
+      setIngredients(function (list) {
+        return list.filter(function (_, i) { return i !== index; });
+      });
+    }
+
+    function pickVideo(e) {
           var f = e.target.files && e.target.files[0];
           if (videoInputRef.current) videoInputRef.current.value = "";
           if (!f) return;
@@ -528,9 +618,15 @@
             title: title.trim(),
             description: description.trim(),
             image_url: imageUrl.trim() || null,
-            video_url: null,
+            video_url: videoPreview && !videoFile ? videoPreview : null,
             cook_minutes: Number(minutes) || 0,
             servings: Number(servings) || null,
+            category: category.trim() || null,
+            steps: stepsText
+              .split("\n")
+              .map(function (line) { return line.trim(); })
+              .filter(Boolean),
+            ingredients: ingredients,
             status: status,
           };
         }
@@ -568,9 +664,15 @@
               payload.video_url = vu.url;
             }
 
+        if (editing) {
+          props.onSave(props.recipe.id, payload);
+          return;
+        }
+
         props.onCreate(payload);
                 setTitle(""); setDescription(""); setImageUrl("");
                 setMinutes(""); setServings(""); setPreview(null); setFile(null);
+                setCategory(""); setStepsText(""); setIngredients([]);
                 clearVideo();
                 if (inputRef.current) inputRef.current.value = "";
                 if (videoInputRef.current) videoInputRef.current.value = "";
@@ -580,8 +682,8 @@
     }
 
     return html`<section className="panel">
-      <h2 className="panel__title">${t("write.title")}</h2>
-      <p className="panel__hint">${t("write.hint")}</p>
+      <h2 className="panel__title">${editing ? t("write.editTitle") : t("write.title")}</h2>
+      <p className="panel__hint">${editing ? t("write.editHint") : t("write.hint")}</p>
 
       ${!props.user ? html`<div className="signin-prompt">
         <p>${t("profile.guest.note")}</p>
@@ -612,6 +714,64 @@
           <input id="recipe-image" className="field__input" type="url"
               value=${imageUrl} placeholder=${t("write.field.image.ph")}
               onInput=${function (e) { setImageUrl(e.target.value); }} />
+        </div>
+
+        <div className="field">
+          <label className="field__label" htmlFor="recipe-category">${t("write.field.category")}</label>
+          <input id="recipe-category" className="field__input" type="text"
+              value=${category} placeholder=${t("write.field.category.ph")}
+              list="recipe-category-options"
+              onInput=${function (e) { setCategory(e.target.value); }} />
+          <datalist id="recipe-category-options">
+            ${CATEGORY_OPTIONS.map(function (c) { return html`<option key=${c} value=${c}></option>`; })}
+          </datalist>
+        </div>
+
+        <div className="field">
+          <label className="field__label" htmlFor="recipe-ingredients">${t("write.field.ingredients")}</label>
+          <p className="panel__hint">${t("write.field.ingredients.hint")}</p>
+
+          ${ingredients.length ? html`<ul className="ingredient-editor">
+            ${ingredients.map(function (item, i) {
+              return html`<li key=${i} className="ingredient-editor__row">
+                <span className="ingredient-editor__name">${item.name}</span>
+                <input className="field__input ingredient-editor__qty" type="text"
+                    value=${item.quantity} placeholder=${t("write.field.quantity.ph")}
+                    aria-label=${t("write.field.quantity")}
+                    onInput=${function (e) { updateIngredient(i, { quantity: e.target.value }); }} />
+                <button type="button" className="link-btn" aria-label=${t("write.field.ingredients.remove")}
+                    onClick=${function () { removeIngredient(i); }}>${t("write.action.cancel")}</button>
+              </li>`;
+            })}
+          </ul>` : null}
+
+          <div className="ingredient-editor__add">
+            <input className="field__input" type="text" list="recipe-ingredient-vocabulary"
+                value=${newIngredientName} placeholder=${t("write.field.ingredients.ph")}
+                aria-label=${t("write.field.ingredients")}
+                onInput=${function (e) { setNewIngredientName(e.target.value); }} />
+            <datalist id="recipe-ingredient-vocabulary">
+              ${vocabulary.map(function (name) { return html`<option key=${name} value=${name}></option>`; })}
+            </datalist>
+            <input className="field__input ingredient-editor__qty" type="text"
+                value=${newIngredientQty} placeholder=${t("write.field.quantity.ph")}
+                aria-label=${t("write.field.quantity")}
+                onInput=${function (e) { setNewIngredientQty(e.target.value); }} />
+            <button type="button" className="btn btn--outline btn--sm"
+                onClick=${function () {
+                  addIngredient(newIngredientName, newIngredientQty);
+                  setNewIngredientName("");
+                  setNewIngredientQty("");
+                }}>${t("write.field.ingredients.add")}</button>
+          </div>
+        </div>
+
+        <div className="field">
+          <label className="field__label" htmlFor="recipe-steps">${t("write.field.steps")}</label>
+          <p className="panel__hint">${t("write.field.steps.hint")}</p>
+          <textarea id="recipe-steps" className="field__textarea" rows="5"
+              value=${stepsText} placeholder=${t("write.field.steps.ph")}
+              onInput=${function (e) { setStepsText(e.target.value); }}></textarea>
         </div>
 
         <div className="field">
@@ -686,15 +846,27 @@
         </div>
 
         <div style=${{ display: "flex", gap: "0.6rem", marginTop: "1.4rem", flexWrap: "wrap" }}>
-          <button type="submit" className="btn btn--primary" disabled=${busy}
-              style=${{ opacity: busy ? 0.7 : 1 }}>
-            ${busy ? html`<span className="spinner"></span>` : html`<${Icon} name="plus" size=${15} />`}
-            ${t("write.action.publish")}
-          </button>
-          <button type="button" className="btn btn--outline" disabled=${busy}
-              onClick=${function () { submit("draft"); }}>
-            ${t("write.action.draft")}
-          </button>
+          ${editing
+            ? html`${[
+              html`<button key="save" type="submit" className="btn btn--primary" disabled=${busy}
+                  style=${{ opacity: busy ? 0.7 : 1 }}>
+                ${busy ? html`<span className="spinner"></span>` : html`<${Icon} name="check" size=${15} />`}
+                ${t("write.action.save")}
+              </button>`,
+              html`<button key="cancel" type="button" className="btn btn--outline" disabled=${busy}
+                  onClick=${props.onCancel}>${t("write.action.cancelEdit")}</button>`,
+            ]}`
+            : html`${[
+              html`<button key="publish" type="submit" className="btn btn--primary" disabled=${busy}
+                  style=${{ opacity: busy ? 0.7 : 1 }}>
+                ${busy ? html`<span className="spinner"></span>` : html`<${Icon} name="plus" size=${15} />`}
+                ${t("write.action.publish")}
+              </button>`,
+              html`<button key="draft" type="button" className="btn btn--outline" disabled=${busy}
+                  onClick=${function () { submit("draft"); }}>
+                ${t("write.action.draft")}
+              </button>`,
+            ]}`}
         </div>
       </form>
     </section>`;
@@ -809,6 +981,158 @@
         </div>
       </div>
     </footer>`;
+  }
+
+  /* Relative time label, matching the format used on the recipe detail. */
+  function timeAgo(iso, lang) {
+    var then = new Date(iso).getTime();
+    if (isNaN(then)) return "";
+    var diff = Math.max(0, Date.now() - then) / 1000;
+    var id = lang === "id";
+    if (diff < 60) return id ? "baru saja" : "just now";
+    if (diff < 3600) {
+      var m = Math.floor(diff / 60);
+      return id ? m + " menit lalu" : m + " min ago";
+    }
+    if (diff < 86400) {
+      var h = Math.floor(diff / 3600);
+      return id ? h + " jam lalu" : h + " h ago";
+    }
+    if (diff < 604800) {
+      var d = Math.floor(diff / 86400);
+      return id ? d + " hari lalu" : d + " d ago";
+    }
+    return new Date(iso).toLocaleDateString(id ? "id-ID" : "en-US", {
+      day: "numeric", month: "short", year: "numeric",
+    });
+  }
+
+  /* ----------------------------------------------------- Notifications */
+  /** Lists likes and comments other people left on the user's recipes. */
+  function NotificationsPanel(props) {
+    var t = props.t;
+    var [items, setItems] = useState([]);
+    var [loading, setLoading] = useState(true);
+
+    React.useEffect(function () {
+      var cancelled = false;
+      window.LMC.api.notifications.list().then(function (res) {
+        if (cancelled) return;
+        setItems(res.data || []);
+        setLoading(false);
+      });
+      return function () { cancelled = true; };
+    }, [props.reloadKey]);
+
+    async function markAll() {
+      await window.LMC.api.notifications.markAllRead();
+      setItems(function (list) {
+        return list.map(function (n) { return Object.assign({}, n, { is_read: true }); });
+      });
+      if (props.onChanged) props.onChanged();
+    }
+
+    async function markOne(id) {
+      await window.LMC.api.notifications.markRead(id);
+      setItems(function (list) {
+        return list.map(function (n) {
+          return String(n.id) === String(id) ? Object.assign({}, n, { is_read: true }) : n;
+        });
+      });
+      if (props.onChanged) props.onChanged();
+    }
+
+    var unread = items.filter(function (n) { return !n.is_read; }).length;
+
+    return html`<div>
+      <div className="page__head">
+        <div>
+          <h1 className="page__title">${t("notif.title")}</h1>
+          <p className="page__subtitle">${t("notif.subtitle", { n: items.length })}</p>
+        </div>
+        ${unread ? html`<button type="button" className="btn btn--outline btn--sm"
+            onClick=${markAll}>${t("notif.markAll")}</button>` : null}
+      </div>
+
+      ${loading
+        ? html`<div className="empty-state"><span className="spinner"></span></div>`
+        : items.length === 0
+          ? html`<div className="empty-state"><p>${t("notif.empty")}</p></div>`
+          : html`<ul className="notif-list">
+              ${items.map(function (n) {
+                return html`<li key=${n.id} className=${
+                  "notif-item" + (n.is_read ? "" : " notif-item--unread")
+                }>
+                  <span className="notif-item__icon">
+                    <${Icon} name=${n.type === "like" ? "heart" : "comment"} size=${15} filled=${!n.is_read} />
+                  </span>
+                  <div className="notif-item__body">
+                    <p className="notif-item__text">
+                      <strong>${n.actor_name}</strong> ${t("notif." + n.type)}
+                      ${n.recipe_title ? html`<span className="notif-item__recipe"> — ${n.recipe_title}</span>` : null}
+                    </p>
+                    <span className="notif-item__time">${timeAgo(n.created_at, props.lang)}</span>
+                  </div>
+                  ${n.is_read
+                    ? null
+                    : html`<button type="button" className="link-btn"
+                        onClick=${function () { markOne(n.id); }}>${t("notif.markRead")}</button>`}
+                </li>`;
+              })}
+            </ul>`}
+    </div>`;
+  }
+
+  /* ------------------------------------------------------ My comments */
+  /** The user's own comment history across every recipe. */
+  function MyCommentsPanel(props) {
+    var t = props.t;
+    var [items, setItems] = useState([]);
+    var [loading, setLoading] = useState(true);
+
+    React.useEffect(function () {
+      var cancelled = false;
+      window.LMC.api.comments.myComments(props.user.id).then(function (res) {
+        if (cancelled) return;
+        setItems(res.data || []);
+        setLoading(false);
+      });
+      return function () { cancelled = true; };
+    }, [props.user.id, props.reloadKey]);
+
+    return html`<div>
+      <h1 className="page__title">${t("myComments.title")}</h1>
+      <p className="page__subtitle">${t("myComments.subtitle", { n: items.length })}</p>
+
+      ${loading
+        ? html`<div className="empty-state"><span className="spinner"></span></div>`
+        : items.length === 0
+          ? html`<div className="empty-state"><p>${t("myComments.empty")}</p></div>`
+          : html`<ul className="my-comment-list">
+              ${items.map(function (c) {
+                return html`<li key=${c.id} className="my-comment">
+                  <div className="my-comment__head">
+                    <button type="button" className="my-comment__recipe"
+                        onClick=${function () { props.onOpenRecipe(c.recipe_id); }}>
+                      ${c.recipe_title || t("myComments.unknownRecipe")}
+                    </button>
+                    <span className="my-comment__time">${timeAgo(c.created_at, props.lang)}</span>
+                  </div>
+                  <p className="my-comment__content">${c.content}</p>
+                  ${c.cooksnap_image_url
+                    ? html`<div className="my-comment__media">
+                        <img src=${c.cooksnap_image_url} alt="cooksnap" loading="lazy" />
+                      </div>`
+                    : null}
+                  ${c.cooksnap_video_url
+                    ? html`<div className="my-comment__media">
+                        <video src=${c.cooksnap_video_url} controls preload="metadata"></video>
+                      </div>`
+                    : null}
+                </li>`;
+              })}
+            </ul>`}
+    </div>`;
   }
 
   /* -------------------------------------------------------------- Toast */
@@ -1211,6 +1535,8 @@
     WriteRecipeForm: WriteRecipeForm,
         VideoRecorder: VideoRecorder,
         ProfilePanel: ProfilePanel,
+    NotificationsPanel: NotificationsPanel,
+    MyCommentsPanel: MyCommentsPanel,
     AuthModal: AuthModal,
     Footer: Footer,
     Toast: Toast,

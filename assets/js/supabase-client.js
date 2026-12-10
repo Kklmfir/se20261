@@ -14,6 +14,18 @@
     window.LMC_CONFIG || {}
   );
 
+  /* The mode can be forced from the URL:
+       ?mode=demo  runs the application on the local sample store even
+                   when Supabase credentials are present
+       ?mode=live  requires Supabase credentials
+     Useful for demonstrating the sample data on a live deployment and
+     for the end-to-end test suite. */
+  var MODE_OVERRIDE = "";
+  try {
+    var requested = new URLSearchParams(window.location.search).get("mode");
+    if (requested === "demo" || requested === "live") MODE_OVERRIDE = requested;
+  } catch (e) { /* no URLSearchParams, ignore */ }
+
   var client = null;
   var hasCreds = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
 
@@ -27,6 +39,13 @@
   }
 
   var IS_DEMO = !client;
+
+  if (MODE_OVERRIDE === "demo" && !IS_DEMO) {
+    client = null;
+    IS_DEMO = true;
+  } else if (MODE_OVERRIDE === "live" && IS_DEMO) {
+    console.warn("[Let Me Cook] ?mode=live requested but no Supabase credentials are configured.");
+  }
 
   /* ------------------------------------------------------------
      DEMO STORE — mirrors the real schema closely enough that the
@@ -335,6 +354,49 @@
       "Tepung beras", "Minyak goreng", "Tomat", "Kentang", "Wortel",
       "Bawang bombai", "Keju", "Susu",
     ],
+    /* Sample notifications for the demo account, so the notification
+       list and the unread badge are not empty on first run. */
+    notifications: [
+      {
+        id: 1,
+        user_id: "demo-almer",
+        actor_id: "demo-budi",
+        actor_name: "Budi Santoso",
+        type: "comment",
+        recipe_id: 2,
+        comment_id: null,
+        message: "Budi Santoso commented on your recipe.",
+        recipe_title: "Spaghetti Carbonara Creamy",
+        is_read: false,
+        created_at: "2026-12-04T09:20:00Z",
+      },
+      {
+        id: 2,
+        user_id: "demo-almer",
+        actor_id: "demo-siti",
+        actor_name: "Siti Nurhaliza",
+        type: "like",
+        recipe_id: 2,
+        comment_id: null,
+        message: "Siti Nurhaliza liked your recipe.",
+        recipe_title: "Spaghetti Carbonara Creamy",
+        is_read: false,
+        created_at: "2026-12-03T14:05:00Z",
+      },
+      {
+        id: 3,
+        user_id: "demo-almer",
+        actor_id: "demo-dewi",
+        actor_name: "Dewi Lestari",
+        type: "comment",
+        recipe_id: 5,
+        comment_id: null,
+        message: "Dewi Lestari commented on your recipe.",
+        recipe_title: "Ayam Bakar Madu",
+        is_read: true,
+        created_at: "2026-11-30T18:40:00Z",
+      },
+    ],
   };
 
   function loadStore() {
@@ -342,7 +404,12 @@
       var raw = localStorage.getItem(STORE_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
-        if (parsed && parsed.recipes) return parsed;
+        if (parsed && parsed.recipes) {
+          // A store written by an earlier version has no notifications
+          // array; add it so the notification API always finds a list.
+          if (!parsed.notifications) parsed.notifications = [];
+          return parsed;
+        }
       }
     } catch (e) {}
     return JSON.parse(JSON.stringify(SEED));

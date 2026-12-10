@@ -28,7 +28,7 @@
 
     var res = await client
       .from("comments")
-      .select("id, recipe_id, user_id, content, cooksnap_image_url, cooksnap_video_url, created_at, profiles(username, avatar_url)")
+      .select("id, recipe_id, user_id, content, cooksnap_image_url, cooksnap_video_url, created_at, profiles!comments_user_id_fkey(username, avatar_url)")
       .eq("recipe_id", recipeId)
       .order("created_at", { ascending: false });
 
@@ -109,10 +109,66 @@
     return { error: res.error };
   }
 
+  /**
+   * The signed-in user's own comment history, newest first.
+   * Each entry carries the recipe it belongs to, so the list can show
+   * context without a second round trip.
+   */
+  async function myComments(userId) {
+    if (db.isDemo) {
+      await delay(120);
+      var s = db.demo.store();
+      var byId = {};
+      s.recipes.forEach(function (r) { byId[r.id] = r; });
+
+      return {
+        data: s.comments
+          .filter(function (c) { return c.user_id === userId; })
+          .slice()
+          .sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); })
+          .map(function (c) {
+            var r = byId[c.recipe_id];
+            return Object.assign({}, c, {
+              recipe_title: r ? r.title : "",
+              recipe_image_url: r ? r.image_url : null,
+            });
+          }),
+        error: null,
+      };
+    }
+
+    var res = await client
+      .from("comments")
+      .select("id, recipe_id, user_id, content, cooksnap_image_url, cooksnap_video_url, created_at, recipes(title, image_url)")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (res.error) return { data: [], error: res.error };
+
+    return {
+      data: (res.data || []).map(function (row) {
+        return {
+          id: row.id,
+          recipe_id: row.recipe_id,
+          user_id: row.user_id,
+          content: row.content,
+          cooksnap_image_url: row.cooksnap_image_url,
+          cooksnap_video_url: row.cooksnap_video_url || null,
+          recipe_title: row.recipes ? row.recipes.title : "",
+          recipe_image_url: row.recipes ? row.recipes.image_url : null,
+          created_at: row.created_at,
+        };
+      }),
+      error: null,
+    };
+  }
+
   window.LMC.api = window.LMC.api || {};
   window.LMC.api.comments = {
     list: list,
     create: create,
     remove: remove,
+    myComments: myComments,
   };
 })();
