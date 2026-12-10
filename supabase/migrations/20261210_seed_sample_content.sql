@@ -25,6 +25,20 @@
 
 
 -- ------------------------------------------------------------
+-- 0. This script needs an account
+--    The recipes belong to a profile, so create an account in the
+--    application first. Without one, every insert below fails with
+--    a "null value in column user_id" error and nothing is added.
+-- ------------------------------------------------------------
+do $$
+begin
+  if not exists (select 1 from public.profiles) then
+    raise exception 'NO_ACCOUNT: create an account in the app first, then run this script again.';
+  end if;
+end $$;
+
+
+-- ------------------------------------------------------------
 -- 1. The recipes
 -- ------------------------------------------------------------
 

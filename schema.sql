@@ -223,7 +223,7 @@ create or replace function public.notify_recipe_activity()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   owner_id   uuid;
@@ -329,7 +329,7 @@ create or replace function public.bump_recipe_counter()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   delta int;
@@ -365,7 +365,7 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   base_name  text;
@@ -426,7 +426,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select exists (
     select 1 from public.profiles p
@@ -539,7 +539,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select exists (
     select 1 from public.deleted_accounts d
@@ -552,7 +552,7 @@ create or replace function public.reject_deleted_email()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   if exists (
@@ -583,7 +583,7 @@ create or replace function public.delete_my_account(p_password text default null
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid    uuid;
@@ -640,7 +640,7 @@ create or replace function public.issue_auth_code(p_email text, p_purpose text)
 returns text
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_code  text;
@@ -673,7 +673,7 @@ create or replace function public.verify_auth_code(p_email text, p_purpose text,
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_row public.auth_codes;
@@ -717,7 +717,7 @@ create or replace function public.change_my_password(p_current text, p_new text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid  uuid;
@@ -759,7 +759,7 @@ create or replace function public.reset_my_password(p_email text, p_code text, p
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid;
@@ -803,7 +803,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select coalesce(
     (select a.encrypted_password is not null

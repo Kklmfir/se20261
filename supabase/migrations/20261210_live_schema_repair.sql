@@ -172,6 +172,40 @@ update public.recipes r
 
 
 -- ------------------------------------------------------------
+-- 9. Fix the search path of the functions that use pgcrypto
+--    Supabase installs pgcrypto in the `extensions` schema, not
+--    in `public`. With `set search_path = public` the calls to
+--    crypt() and gen_salt() could not be resolved, so signing up,
+--    verifying a code, changing a password, resetting a password,
+--    and deleting an account all failed at runtime with
+--    "function gen_salt(unknown, integer) does not exist".
+--
+--    Altering the search path is enough; the bodies stay as they
+--    are in schema.sql.
+-- ------------------------------------------------------------
+alter function public.delete_my_account(text)        set search_path = public, extensions;
+alter function public.issue_auth_code(text, text)     set search_path = public, extensions;
+alter function public.verify_auth_code(text, text, text) set search_path = public, extensions;
+alter function public.change_my_password(text, text)  set search_path = public, extensions;
+alter function public.reset_my_password(text, text, text) set search_path = public, extensions;
+
+-- ------------------------------------------------------------
+-- 8. Confirm the search path of the functions that use pgcrypto
+--    Every row must show the `extensions` schema. If one shows only
+--    `public`, the function still cannot reach crypt() or gen_salt().
+-- ------------------------------------------------------------
+select p.proname as function, p.proconfig as search_path
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public'
+   and p.proname in (
+     'delete_my_account', 'issue_auth_code', 'verify_auth_code',
+     'change_my_password', 'reset_my_password'
+   )
+ order by 1;
+
+
+-- ------------------------------------------------------------
 -- 8. Confirm the repair
 --    Every row must return 'ok'. If one says 'missing', the
 --    corresponding ALTER above did not apply.
