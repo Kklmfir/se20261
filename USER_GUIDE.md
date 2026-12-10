@@ -1,0 +1,434 @@
+# User Manual — Let Me Cook
+
+SE20261 final project · President University
+
+*Let Me Cook* is a community recipe book. Anyone can browse recipes
+without an account; signing in lets you publish your own recipes,
+comment on other people's cooking, and manage your profile.
+
+This manual walks through every screen and every action. It is written
+for the everyday user, not for developers — if you want to run the
+application yourself, read [INSTALLATION.md](INSTALLATION.md) instead.
+
+---
+
+## 1. Getting started
+
+### Opening the application
+
+Visit **[https://se20261.vercel.app/](https://se20261.vercel.app/)**, or
+run a local copy and open `http://localhost:5173`.
+
+You do not need an account to read anything. The whole application is
+in Indonesian or English, in light or dark mode, and works on a phone
+as well as on a desktop.
+
+### The layout
+
+| Area | What it holds |
+|---|---|
+| Left sidebar | Navigation, grouped into **Jelajahi** (browse), **Resep Saya** (my recipes), and **Akun** (account) |
+| Top bar | The search box, the theme switch, and the language switch |
+| Main area | The current screen |
+| Footer | Shortcuts and project information |
+
+On a narrow screen the sidebar collapses into a drawer. Open it with
+the menu button in the top bar.
+
+---
+
+## 2. Browsing recipes
+
+### The home feed
+
+The home page opens with a short welcome and the most recent recipes
+below it. The **Resep Terbaru** section shows every published recipe,
+newest first.
+
+### Searching
+
+Type into the search box at the top. The list narrows as you type.
+
+Search looks through the title, the description, the author, the
+category, the ingredient names and amounts, and the cooking steps. Every
+word you type has to appear somewhere, so `nasi goreng` finds a recipe
+called "Nasi Goreng Spesial" that also uses goreng, while `nasi pacto`
+finds nothing.
+
+Clear the box to bring the full list back.
+
+### Filter chips
+
+Under **Resep Terbaru** there are three chips:
+
+| Chip | Shows |
+|---|---|
+| **Semua** | Every recipe |
+| **Populer** | Recipes ordered by how many people liked them |
+| **Cepat** | Recipes that take 30 minutes or less |
+
+### Filtering by ingredient
+
+Below the chips, a row of ingredient chips appears when the loaded
+recipes use ingredients. The number in the tooltip is how many recipes
+use that ingredient.
+
+Click a chip to show only the recipes that use it. Click it again, or
+click **Semua bahan**, to clear the filter.
+
+The row only lists ingredients that appear in the recipes currently
+loaded. Search a specific ingredient if you cannot find its chip.
+
+### Categories
+
+**Kategori** in the sidebar shows every category in use, with a count.
+Click a category to search for it.
+
+### Popular recipes
+
+**Resep Populer** in the sidebar lists the most-liked recipes of all
+time.
+
+---
+
+## 3. Reading a recipe
+
+Click any recipe card to open its detail page. It shows:
+
+- the cover photo, or the video when the recipe has one
+- the title, the author, the cooking time, and the number of servings
+- the description
+- the **Bahan** list, with the amount for each ingredient
+- the **Langkah** list, in order
+- the like and save buttons
+- the comment thread
+
+### Playing a recipe video
+
+Recipes can carry a short video instead of, or as well as, a photo. The
+video plays inline with the usual player controls. Use the picture to
+pause and seek.
+
+---
+
+## 4. Signing up and signing in
+
+Click **Masuk** in the top bar.
+
+### Creating an account
+
+1. Click **Daftar**.
+2. Fill in a username, an email address, and a password of at least six
+   characters.
+3. If the project has a captcha configured, complete it.
+4. Submit.
+
+The application sends a verification code to your email. Enter it in the
+form to finish. The code is short-lived and can only be used once.
+
+### Signing in
+
+1. Click **Masuk**.
+2. Enter your email address and password.
+3. Submit.
+
+**Lanjutkan dengan Google** appears as a separate button when the project
+has Google enabled. Accounts created that way may need to set a password
+the first time.
+
+### Forgot your password
+
+Click **Lupa kata sandi** on the sign-in form, enter your email address,
+and follow the instructions in the message that arrives.
+
+### Signing out
+
+Open the account menu in the top bar and choose **Keluar**.
+
+---
+
+## 5. Writing a recipe
+
+Click **Tulis Resep** in the sidebar, or the button on the welcome
+banner.
+
+### The form
+
+| Field | Notes |
+|---|---|
+| **Judul resep** | Required |
+| **Deskripsi & langkah memasak** | Required. Free text |
+| **URL foto masakan** | Optional. A link to an image |
+| **Kategori** | Optional. Pick from the list or type your own |
+| **Bahan** | Optional. See below |
+| **Langkah memasak** | Optional. One step per line |
+| **Waktu memasak** | Minutes |
+| **Porsi** | Number of servings |
+
+### Adding a photo
+
+Two buttons sit under the photo field:
+
+- **Lampirkan cooksnap** opens the file manager or gallery so you can
+  choose an existing image.
+- **Kamera** opens the camera so you can take a new photo straight away.
+
+The browser asks for permission the first time. Photos are resized and
+compressed before they are uploaded, so a large camera picture does not
+slow the site down.
+
+A preview appears next to the buttons. Click the small **×** to remove
+the photo again.
+
+### Adding a video
+
+Under **Video resep (opsional)**:
+
+- **Pilih video** opens the file manager so you can choose a video file.
+- **Rekam video** opens the camera and the microphone. A live preview
+  appears while you record, with a timer counting up. Click **Berhenti**
+  to finish, or **Rekam ulang** to start over.
+
+Recordings stop automatically after one minute. You can watch the
+result before you attach it, and remove it with the small **×**.
+
+### Adding ingredients
+
+Type the ingredient name in the first box and the amount in the second,
+then click **Tambah bahan**. The ingredient joins the list below.
+
+The first box suggests names that other cooks have already used; start
+typing and pick one of the suggestions, or type a new name. An
+ingredient can only appear once in a recipe. Use the small link next to
+an entry to remove it.
+
+### Adding cooking steps
+
+Type one step per line. Blank lines are ignored, and the order you
+write them in is the order they are shown in.
+
+### Publishing
+
+- **Publikasikan** publishes the recipe. It becomes visible to everyone
+  immediately.
+- **Simpan sebagai draf** keeps it private to you. Drafts do not show
+  up in the feed.
+
+The form clears itself after a successful publish and takes you to the
+new recipe.
+
+---
+
+## 6. Editing and deleting a recipe
+
+Open a recipe you wrote and look at the buttons below its description.
+
+### Editing
+
+Click **Edit resep**. The form opens with everything already filled in.
+Change whatever you need and click **Simpan perubahan**. The updated
+recipe replaces the old one straight away, and you return to its page.
+
+**Batal edit** leaves the recipe untouched.
+
+Only the author of a recipe can edit it. An administrator can edit any
+recipe.
+
+### Deleting
+
+Click **Hapus resep** and confirm. The recipe and its comments are
+removed. This cannot be undone.
+
+---
+
+## 7. Commenting and sharing your cooking
+
+### Writing a comment
+
+Scroll to the comment box on a recipe page and write your comment. You
+can attach your own photo or video, the same way you attach media to a
+recipe:
+
+- the file button opens the gallery or file manager
+- the camera button takes a new photo
+- **Unggah video** picks a video file
+- **Rekam video** records one with the camera and the microphone
+
+Your photo or video appears as a **cooksnap** underneath your comment.
+
+### Removing a comment
+
+Your own comments have a **Hapus** link. Click it and the comment
+disappears. Administrators can remove any comment.
+
+### Your comment history
+
+**Komentar Saya** in the sidebar lists every comment you have written,
+newest first, with the recipe it belongs to. Click the recipe name to
+jump back to it.
+
+You need to be signed in to see this page.
+
+---
+
+## 8. Notifications
+
+**Notifikasi** in the sidebar tells you when somebody likes one of your
+recipes or comments on it.
+
+- A highlighted row with a coloured icon is unread.
+- **Tandai dibaca** marks a single notification as read.
+- **Tandai semua dibaca** clears them all at once.
+
+The number next to **Notifikasi** in the sidebar is how many unread
+notifications you have.
+
+Clicking a notification opens the recipe it refers to.
+
+---
+
+## 9. Your profile
+
+### Viewing it
+
+Click **Profil** in the sidebar. You see your avatar, your name, your
+bio, your location, and three statistics: how many recipes you
+published, how many you saved, and how many you liked.
+
+### Editing it
+
+Click **Edit Profil**.
+
+| Field | Notes |
+|---|---|
+| **Nama pengguna** | Required, must be unique |
+| **Email** | Required |
+| **Tentang saya** | Optional. Shown on your profile |
+| **Negara** | Optional |
+| **Provinsi** | Optional. Pick from the list |
+| **Kota / Kabupaten** | Optional. Type and pick from the suggestions |
+| **Kecamatan** | Optional |
+| **Alamat lengkap** | Optional |
+| **Kode pos** | Optional |
+
+If you fill in a location, the country, province, and city are all
+required as well.
+
+**Avatar.** The avatar button on the profile opens two choices: take a
+photo with the camera, or choose an existing one from your device. The
+picture is cropped square and resized before it is uploaded.
+
+**Links.** You can add up to three links, each with a name such as
+Instagram or YouTube, so other cooks can find your other work.
+
+Click **Simpan perubahan** to keep your edits, or **Batal** to discard
+them.
+
+### Deleting your account
+
+Open **Edit Profil** and use the delete option. Read the warning
+carefully: the account and its private data are removed permanently.
+
+Your recipes and comments stay on the site so the community keeps them,
+but your name is replaced with **Akun Tidak Dikenal**. Your email
+address is blocked from registering again.
+
+This cannot be undone.
+
+---
+
+## 10. Saving and liking
+
+### Saving a recipe
+
+Open a recipe and click **Simpan**. It appears under **Disimpan** in the
+sidebar. Click the button again to remove it.
+
+### Liking a recipe
+
+Open a recipe and click **Suka**. It appears under **Disukai** in the
+sidebar, and the owner is notified.
+
+Click the button again to take the like back.
+
+---
+
+## 11. Appearance and language
+
+### Theme
+
+The button in the top bar switches between the light, dark, and system
+theme. The system option follows your device's own setting. Your choice
+is remembered on this device.
+
+### Language
+
+The button next to it switches between **Bahasa Indonesia** and
+**English**. Every screen, including validation messages, follows the
+language you picked.
+
+### Reading on a phone
+
+The layout adapts automatically: the sidebar becomes a drawer, grids
+collapse to a single column, and forms stack vertically. Nothing is
+hidden on a small screen.
+
+---
+
+## 12. Privacy and permissions
+
+The application asks your browser for permission before it uses anything
+that needs it:
+
+| Permission | Used for |
+|---|---|
+| **Camera** | Taking a profile photo, a recipe photo, or a cooksnap; recording a video |
+| **Microphone** | Recording the sound of a recipe video |
+| **Files and gallery** | Choosing a photo or a video you already have |
+
+Permission is requested the first time you use the feature, and you can
+withdraw it at any time in your browser's site settings. Declining one
+permission never blocks the rest of the application.
+
+Photos and videos are uploaded to the project's Supabase storage bucket
+under your own account folder. Only people who can see the recipe can
+see its media.
+
+---
+
+## 13. Common questions
+
+**Why can I not see my published recipe in the feed?**
+Recipes published as a draft stay private. Open your profile and check
+that its status is published.
+
+**Why is the ingredient filter row empty?**
+The row only lists ingredients used by the recipes currently loaded.
+Clear the search box to load the full list.
+
+**Why does the camera not open?**
+The browser only grants camera and microphone access on a secure origin.
+`http://localhost` is treated as secure, but `http://192.168.x.x` is not.
+Use `localhost`, or use the hosted site.
+
+**My photo upload failed.**
+Check that you are signed in, and that your connection is stable. Very
+large videos are rejected; keep recordings short.
+
+**I forgot which recipes I commented on.**
+Open **Komentar Saya** in the sidebar.
+
+**How do I restore the sample data in demo mode?**
+Clear the site's local storage in the browser developer tools, or run
+`window.LMC.db.demo.reset()` in the console.
+
+---
+
+## 14. Getting help
+
+| I need | Look at |
+|---|---|
+| To install or run the application | [INSTALLATION.md](INSTALLATION.md) |
+| Environment variables and keys | [CONFIGURATION.md](CONFIGURATION.md) |
+| To change the code | [DEVELOPER.md](DEVELOPER.md) |
+| An overview of the project | [README.md](README.md) |
