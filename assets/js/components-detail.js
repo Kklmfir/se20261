@@ -300,10 +300,10 @@
         ? html`<section>
             <h2 className="detail__section-title">${t("detail.ingredients")}</h2>
             <ul className="ingredient-list">
-              ${recipe.ingredients.map(function (pair, i) {
+              ${recipe.ingredients.map(function (item, i) {
                 return html`<li key=${i}>
-                  <span>${pair[0]}</span>
-                  <span className="ingredient-list__qty">${pair[1]}</span>
+                  <span>${item.name}</span>
+                  <span className="ingredient-list__qty">${item.quantity}</span>
                 </li>`;
               })}
             </ul>
@@ -338,11 +338,18 @@
           ${saved ? t("detail.saved") : t("detail.save")}
         </button>
 
-        ${isOwner ? html`<button type="button" className="btn btn--ghost"
-            style=${{ marginLeft: "auto", color: "var(--text-muted)" }}
-            onClick=${function () { props.onDelete(); }}>
-          <${Icon} name="trash" size=${15} /> ${t("detail.delete")}
-        </button>` : null}
+        ${isOwner ? html`${[
+          html`<button key="edit" type="button" className="btn btn--outline"
+              style=${{ marginLeft: "auto" }}
+              onClick=${function () { props.onEdit(); }}>
+            <${Icon} name="edit" size=${15} /> ${t("detail.edit")}
+          </button>`,
+          html`<button key="delete" type="button" className="btn btn--ghost"
+              style=${{ color: "var(--text-muted)" }}
+              onClick=${function () { props.onDelete(); }}>
+            <${Icon} name="trash" size=${15} /> ${t("detail.delete")}
+          </button>`,
+        ]}` : null}
       </div>
 
       <div className="comments-head">

@@ -14,6 +14,8 @@ Local development is still available for contributors. Features that require aut
 
 ## Documentation
 
+- [Installation Guide](INSTALLATION.md) - step-by-step setup for demo mode and live mode
+- [User Manual](USER_GUIDE.md) - how to use the application, screen by screen
 - [Developer Handbook](DEVELOPER.md) - architecture, development rules, visual system, database, security, testing, deployment, and roadmap
 - [AI Development Guide](AI_GUIDE.md) - mandatory instructions for AI-assisted implementation
 - [Configuration Guide](CONFIGURATION.md) - complete Supabase and hCaptcha configuration
@@ -35,12 +37,18 @@ Unknown student IDs and email addresses must not be guessed. Update this table o
 ### Implemented
 
 - Published recipe feed
-- Search by title, description, and author
+- Search across title, description, author, category, ingredients, and steps
 - Newest, most-liked, and quick-recipe filters
-- Recipe detail and author information
+- Ingredient filter with a per-ingredient recipe count
+- Category tiles and a categories page
+- Recipe detail with ingredients, steps, photos, and video
+- Recipe editing and deletion for the author
 - Likes and bookmarks
 - Recipe publishing and draft saving
-- Comments and cooksnap images
+- Structured ingredient and step entry when writing a recipe
+- Comments and cooksnap photos and videos
+- Notifications for likes and comments on your own recipes
+- "My Comments" history
 - Profile editing, avatar upload, bio, location, and up to three profile links
 - Email/password authentication
 - Google OAuth when enabled in Supabase
@@ -52,10 +60,7 @@ Unknown student IDs and email addresses must not be guessed. Update this table o
 
 ### Planned
 
-- Recipe editing
-- Structured ingredient management and filtering
 - Administrative moderation tools
-- Comment notifications
 - URL-based routing
 
 ## Technology Stack
@@ -147,6 +152,8 @@ Never put a Supabase secret key, legacy `service_role` key, hCaptcha secret key,
 .
 ├── index.html                  Browser entry point and script load order
 ├── README.md                   Project overview and usage
+├── INSTALLATION.md             Setup guide for demo mode and live mode
+├── USER_GUIDE.md               End-user manual
 ├── DEVELOPER.md                Development and architecture handbook
 ├── AI_GUIDE.md                 Rules for AI-assisted development
 ├── CONFIGURATION.md            Supabase and hCaptcha setup
@@ -157,7 +164,10 @@ Never put a Supabase secret key, legacy `service_role` key, hCaptcha secret key,
 │   ├── build-env.js            Generates browser configuration
 │   ├── build-regions.js        Generates Indonesian region data
 │   ├── enable-provider.js      Supabase provider configuration helper
-│   └── verify-google.js        Google OAuth verification helper
+│   ├── verify-google.js        Google OAuth verification helper
+│   └── e2e-test.js             End-to-end functional test suite
+├── supabase/migrations/
+│   └── 20261210_live_schema_repair.sql  Live database repair
 └── assets/
     ├── css/style.css           Design system and all component styles
     └── js/
@@ -168,6 +178,7 @@ Never put a Supabase secret key, legacy `service_role` key, hCaptcha secret key,
         ├── api-auth.js         Authentication and profiles
         ├── api-recipes.js      Recipe, like, and bookmark operations
         ├── api-comments.js     Comment operations
+        ├── api-notifications.js Notification operations
         ├── api-storage.js      Image compression and upload
         ├── supabase-client.js  Supabase client and demo store
         ├── theme-manager.js    Theme and language state
@@ -249,12 +260,27 @@ The configuration generator rejects browser credentials that appear to be servic
 ## Development Commands
 
 ```bash
-npm run dev       # Start the static development server
-npm start         # Start the static server
-npm run env:build # Generate assets/js/config.js from .env
+npm run dev            # Serve the project on http://localhost:5173
+npm run env:build      # Generate assets/js/config.js from .env
+npm run test:e2e       # Run the end-to-end functional test in demo mode
+npm run test:e2e:live  # Run the end-to-end functional test in live mode
 ```
 
-There is currently no automated test runner or lint script. Use a local HTTP server, inspect both themes and languages, and test live/demo paths before submitting a change.
+The end-to-end suite needs a running server and Playwright:
+
+```bash
+npm install --no-save playwright
+npx playwright install chromium
+```
+
+It checks the feed, search, the ingredient filter, the categories page,
+the recipe detail page, the write form, recipe editing, notifications,
+the comment history, the theme and language switchers, the phone
+layout, and that the browser console stays free of runtime errors.
+
+The application can also be forced into a mode from the URL:
+`?mode=demo` runs the sample data even on a live deployment, and
+`?mode=live` requires Supabase credentials.
 
 ## Git and Contributions
 

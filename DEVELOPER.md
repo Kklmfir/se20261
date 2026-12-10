@@ -46,13 +46,16 @@ Do not introduce a framework, build pipeline, router, state manager, or styling 
 | `assets/js/api-auth.js` | Authentication/profile API wrapper |
 | `assets/js/api-recipes.js` | Recipe/like/bookmark API wrapper |
 | `assets/js/api-comments.js` | Comment API wrapper |
+| `assets/js/api-notifications.js` | Notification API wrapper |
 | `assets/js/api-storage.js` | Image compression and upload |
 | `assets/js/components.js` | Shared UI and recipe/auth components |
 | `assets/js/components-detail.js` | Recipe detail and comments |
 | `assets/js/components-profile-edit.js` | Profile/account forms |
 | `assets/js/app.js` | Main state, views, and navigation |
 | `schema.sql` | Database source of truth |
+| `supabase/migrations/` | Focused repair and migration scripts |
 | `scripts/build-env.js` | Environment-to-browser configuration generator |
+| `scripts/e2e-test.js` | End-to-end functional test suite |
 
 ## 4. Script Load Order
 
@@ -212,6 +215,9 @@ Do not apply EB Garamond broadly unless a formal typographic redesign is approve
 - Standard card/panel radius: `6px–8px`
 - Button/field radius: `4px`
 - Filter chips: pill
+- Ingredient filter row: a label followed by filter chips
+- Notification rows: icon, text, relative time, optional action
+- Comment history rows: recipe title, relative time, content, optional media
 - Avatars: circular
 
 Prefer borders and neutral surfaces to decorative shadows.
@@ -278,6 +284,20 @@ Established API shapes:
 
 Special writes may include fields such as `saved`, `liked`, `demo`, or `path`, but public result shapes should remain backward-compatible.
 
+Recipe rows are returned in one flat shape in both modes:
+
+```javascript
+{
+  id, user_id, title, description, image_url, video_url,
+  status, cook_minutes, servings, category, steps,
+  ingredients: [{ name, quantity }],
+  author, avatar_url, likes, comments, created_at
+}
+```
+
+The demo store keeps ingredients as `[name, quantity]` pairs internally;
+`api-recipes.js` normalises them so the UI always sees objects.
+
 For every data feature:
 
 1. Add or update database policy if live mode requires it.
@@ -292,6 +312,19 @@ For every data feature:
 The database source of truth is [schema.sql](schema.sql).
 
 - Use idempotent SQL or migrations for future schema changes.
+
+- Every column added after a table was first created needs its own
+  `alter table ... add column if not exists` statement. `create table if
+  not exists` does nothing on an existing table, so without the
+  statement a live database keeps its original shape and the feed query
+  fails with SQLSTATE 42703.
+
+- Name the foreign key when embedding a relationship. Once `comments`
+  points at both `recipes` and `profiles`, PostgREST sees two paths
+  from `recipes` to `profiles` and refuses the embed with
+  `PGRST201 Could not embed because more than one relationship was
+  found`. Write `profiles!recipes_user_id_fkey(username, avatar_url)`
+  instead of `profiles(username, avatar_url)`.
 - Enable RLS on every exposed table.
 - Add read/write policies for each operation.
 - Add indexes for common filters and joins.
@@ -392,9 +425,31 @@ Review [assets/js/config.js](assets/js/config.js) for public values only.
 
 ## 16. Testing and Verification
 
-There is currently no automated test suite.
+An end-to-end functional test suite lives in `scripts/e2e-test.js`. It
+drives the real application in a real browser and checks the feed,
+search, the ingredient filter, the categories page, the recipe detail
+page, the write form, recipe editing, notifications, the comment
+history, the theme and language switchers, the phone layout, and that
+the browser console stays free of runtime errors.
 
-Minimum validation:
+```bash
+npm run dev                # in one terminal
+npm run test:e2e           # demo mode
+npm run test:e2e:live      # live mode
+```
+
+The suite needs Playwright, which is not a committed dependency:
+
+```bash
+npm install --no-save playwright
+npx playwright install chromium
+```
+
+The application can be forced into a mode from the URL: `?mode=demo`
+runs the sample data even on a live deployment, and `?mode=live`
+requires Supabase credentials.
+
+Minimum manual validation, in addition to the suite:
 
 1. `node --check <changed-js-file>`
 2. Run `npm run dev`

@@ -166,6 +166,12 @@ Before a table or column change:
 7. Update frontend wrappers
 8. Update documentation
 
+Every column added after a table was first created needs its own
+`alter table ... add column if not exists` statement.
+`create table if not exists` does nothing on an existing table, so
+without the statement a live database keeps its original shape and the
+application query fails with SQLSTATE 42703.
+
 Do not:
 
 - Use service-role credentials in browser code
@@ -257,6 +263,19 @@ Configuration generation:
 ```bash
 npm run env:build
 ```
+
+End-to-end functional test (needs a running server and Playwright):
+
+```bash
+npm install --no-save playwright
+npx playwright install chromium
+npm run test:e2e           # demo mode
+npm run test:e2e:live      # live mode
+```
+
+The application can be forced into a mode from the URL:
+`?mode=demo` runs the sample data even on a live deployment, and
+`?mode=live` requires Supabase credentials.
 
 Never report success if the change was not exercised.
 
