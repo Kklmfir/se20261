@@ -31,6 +31,7 @@ const DEFAULT_BUCKET = "recipe-images";
 
 function parseEnv(text) {
   const out = {};
+  const commentedOut = [];
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#")) continue;
@@ -47,8 +48,19 @@ function parseEnv(text) {
     ) {
       value = value.slice(1, -1);
     }
+
+    // A value that starts with "#" was commented out by mistake, e.g.
+    //   SUPABASE_URL= # https://project.supabase.co
+    // Reading it as a literal value produced a confusing URL/key rejection
+    // further down. Treat it as unset and report it instead.
+    if (value.startsWith("#")) {
+      commentedOut.push(key);
+      continue;
+    }
+
     out[key] = value;
   }
+  out.__commentedOut = commentedOut;
   return out;
 }
 
@@ -259,6 +271,13 @@ function main() {
   }
 
   /* ---- report ---- */
+  if (env.__commentedOut && env.__commentedOut.length) {
+    problems.push(
+      "these .env values are commented out after the '=' sign: " +
+        env.__commentedOut.join(", ") +
+        " — remove the leading '#' or comment out the whole line"
+    );
+  }
   warnings.forEach(function (w) { console.warn("warning: " + w); });
   problems.forEach(function (p) { console.error("error:   " + p); });
 
