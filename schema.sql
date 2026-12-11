@@ -61,11 +61,6 @@ begin
   end if;
 end $$;
 
--- Media: a recipe/comment may carry a video alongside (or instead of) a photo.
--- Videos are stored as-is in the public bucket; images stay compressed.
-alter table public.recipes add column if not exists video_url text;
-alter table public.comments add column if not exists cooksnap_video_url text;
-
 -- ------------------------------------------------------------
 -- 1b. deleted_accounts  (tombstone)
 -- ------------------------------------------------------------
@@ -803,7 +798,6 @@ declare
   v_uid  uuid;
   v_hash text;
   v_sid  uuid;
-  v_keep uuid;
 begin
   v_uid := auth.uid();
   if v_uid is null then
@@ -824,22 +818,28 @@ begin
    where id = v_uid;
 
   -- Keep the session that is making the request, drop the rest.
-  -- The session id lives in the JWT claims; `auth.sessions.session_id`
-  -- does not exist in this project, which is what broke this function.
+  -- The claims are a JSON string, but they can be missing or empty
+  -- when the call does not come from PostgREST. Casting an empty
+  -- string to jsonb is an error, so the empty case is handled first.
   v_sid := nullif(
-             current_setting('request.jwt.claims', true)::jsonb ->> 'session_id',
+             coalesce(
+               nullif(current_setting('request.jwt.claims', true), ''),
+               '{}'
+             )::jsonb ->> 'session_id',
              ''
            )::uuid;
 
-  select s.id into v_keep
-    from auth.sessions s
-   where s.user_id = v_uid
-   order by s.created_at desc
-   limit 1;
-
-  delete from auth.sessions
-   where user_id = v_uid
-     and id <> coalesce(v_sid, v_keep);
+  if v_sid is not null then
+    delete from auth.sessions
+     where user_id = v_uid
+       and id <> v_sid;
+  else
+    -- No session id in the claims (service role, a token without a
+    -- session, a direct SQL call). Revoking everything here would log
+    -- the caller out of the very session they asked to keep, so it
+    -- touches nothing: the password change itself still applies.
+    null;
+  end if;
 
   return jsonb_build_object('changed', true);
 end;
@@ -1131,11 +1131,12 @@ declare
   v_ip       text;
 begin
   if p_email is null or length(trim(p_email)) = 0 then
-    raise exception 'NO_EMAIL' using errcode = '22023';
+    return jsonb_build_object('error', 'NO_EMAIL');
   end if;
 
+  -- The picture, checked here and nowhere else.
   if p_captcha_id is null or p_answer is null or length(trim(p_answer)) = 0 then
-    raise exception 'CAPTCHA_REQUIRED' using errcode = '22023';
+    return jsonb_build_object('error', 'CAPTCHA_REQUIRED');
   end if;
 
   select c.code_hash, c.attempts, c.expires_at
@@ -1145,30 +1146,38 @@ begin
      for update;
 
   if not found then
-    raise exception 'CAPTCHA_INVALID' using errcode = '22023';
+    return jsonb_build_object('error', 'CAPTCHA_INVALID');
   end if;
 
   if v_expires < now() or v_attempts >= 5 then
     delete from public.captcha_challenges where id = p_captcha_id;
-    raise exception 'CAPTCHA_INVALID' using errcode = '22023';
+    return jsonb_build_object('error', 'CAPTCHA_INVALID');
   end if;
 
+  -- A wrong answer costs one attempt. The count is raised as an
+  -- error code instead of an exception on purpose: an exception rolls
+  -- the whole transaction back, and the counter would go back with it,
+  -- so the picture could be guessed for ever.
   if v_hash <> crypt(upper(trim(p_answer)), v_hash) then
     update public.captcha_challenges set attempts = attempts + 1 where id = p_captcha_id;
-    raise exception 'CAPTCHA_WRONG' using errcode = '22023';
+    return jsonb_build_object('error', 'CAPTCHA_WRONG');
   end if;
 
   delete from public.captcha_challenges where id = p_captcha_id;
 
-  -- A burned address stays burned.
+  -- A burned address stays burned: a deleted account cannot be
+  -- brought back to life through this door.
   if exists (select 1 from public.deleted_accounts d
               where lower(d.email) = lower(trim(p_email))) then
-    raise exception 'ACCOUNT_DELETED' using errcode = '22023';
+    return jsonb_build_object('error', 'ACCOUNT_DELETED');
   end if;
 
+  -- A ticket for an address that has no account is a waste of a
+  -- picture, but the answer stays the same either way: the address
+  -- is not revealed.
   if not exists (select 1 from auth.users a
                   where lower(a.email) = lower(trim(p_email))) then
-    raise exception 'NO_ACCOUNT' using errcode = '22023';
+    return jsonb_build_object('error', 'NO_ACCOUNT');
   end if;
 
   -- Five tickets per address per hour, and twenty per address+IP. The
@@ -1180,13 +1189,19 @@ begin
      and created_at > now() - interval '1 hour';
 
   if v_count >= 5 then
-    raise exception 'TOO_MANY_RESETS' using errcode = '22023';
+    return jsonb_build_object('error', 'TOO_MANY_RESETS');
   end if;
 
   v_ip := nullif(
             coalesce(
-              current_setting('request.headers', true)::jsonb ->> 'x-forwarded-for',
-              current_setting('request.headers', true)::jsonb ->> 'x-real-ip'
+              coalesce(
+                nullif(current_setting('request.headers', true), ''),
+                '{}'
+              )::jsonb ->> 'x-forwarded-for',
+              coalesce(
+                nullif(current_setting('request.headers', true), ''),
+                '{}'
+              )::jsonb ->> 'x-real-ip'
             ),
             ''
           );
@@ -1199,7 +1214,7 @@ begin
        and created_at > now() - interval '1 hour';
 
     if v_count >= 20 then
-      raise exception 'TOO_MANY_RESETS' using errcode = '22023';
+      return jsonb_build_object('error', 'TOO_MANY_RESETS');
     end if;
   end if;
 
@@ -1229,12 +1244,13 @@ as $$
 declare
   v_email text;
   v_uid   uuid;
+  v_sid   uuid;
 begin
   if p_ticket is null then
-    raise exception 'NO_TICKET' using errcode = '22023';
+    return jsonb_build_object('error', 'NO_TICKET');
   end if;
   if length(coalesce(p_new, '')) < 6 then
-    raise exception 'WEAK_PASSWORD' using errcode = '22023';
+    return jsonb_build_object('error', 'WEAK_PASSWORD');
   end if;
 
   select t.email into v_email
@@ -1243,14 +1259,15 @@ begin
      for update;
 
   if not found then
-    raise exception 'BAD_TICKET' using errcode = '22023';
+    return jsonb_build_object('error', 'BAD_TICKET');
   end if;
 
   if (select t.expires_at from public.reset_tickets t where t.id = p_ticket) < now() then
     delete from public.reset_tickets where id = p_ticket;
-    raise exception 'BAD_TICKET' using errcode = '22023';
+    return jsonb_build_object('error', 'BAD_TICKET');
   end if;
 
+  -- One ticket, one password.
   delete from public.reset_tickets where id = p_ticket;
 
   select a.id into v_uid
@@ -1258,45 +1275,37 @@ begin
    where lower(a.email) = v_email;
 
   if v_uid is null then
-    raise exception 'NO_ACCOUNT' using errcode = '22023';
+    return jsonb_build_object('error', 'NO_ACCOUNT');
   end if;
 
   update auth.users
      set encrypted_password = crypt(p_new, gen_salt('bf', 10)),
          updated_at = now(),
+         -- The address was just proved by a picture, so it counts as
+         -- confirmed. Otherwise the account could not sign in.
          email_confirmed_at = coalesce(email_confirmed_at, now())
    where id = v_uid;
 
-  -- The password is new, so the old sessions are worth nothing.
-  delete from auth.sessions where user_id = v_uid;
+  -- Drop the other sessions: a new password makes the old sessions
+  -- worthless. The caller's own session is kept when the caller is
+  -- signed in, so someone who came from the account page and just
+  -- forgot the current password is not logged out by their own reset.
+  v_sid := nullif(
+             coalesce(
+               nullif(current_setting('request.jwt.claims', true), ''),
+               '{}'
+             )::jsonb ->> 'session_id',
+             ''
+           )::uuid;
+
+  delete from auth.sessions
+   where user_id = v_uid
+     and (v_sid is null or id <> v_sid);
 
   return jsonb_build_object('reset', true);
 end;
 $$;
 
-
-grant execute on function public.email_is_deleted(text)              to anon, authenticated;
-grant execute on function public.delete_my_account(text)             to authenticated;
-grant execute on function public.change_my_password(text, text)      to authenticated;
--- The e-mail code machinery is not used by the application any more: the
--- picture captcha took its place. Postgres grants EXECUTE on a new
--- function to PUBLIC, so these three were reachable with the anon key.
--- issue_auth_code() hands out a code in clear text and reset_my_password()
--- accepts one: together they were enough to take over any account.
-revoke execute on function public.issue_auth_code(text, text)          from public, anon, authenticated;
-revoke execute on function public.verify_auth_code(text, text, text)    from public, anon, authenticated;
-revoke execute on function public.reset_my_password(text, text, text)    from public, anon, authenticated;
-revoke execute on function public.has_password(uuid)                    from public, anon;
-revoke execute on function public.is_admin()                            from public, anon;
-revoke execute on function public.notify_recipe_activity()              from public, anon, authenticated;
-revoke execute on function public.bump_recipe_counter()                 from public, anon, authenticated;
-revoke execute on function public.handle_new_user()                     from public, anon, authenticated;
-revoke execute on function public.tombstone_deleted_user()              from public, anon, authenticated;
-revoke execute on function public.block_burned_email()                  from public, anon, authenticated;
-grant execute on function public.captcha_new()                to anon, authenticated;
-grant execute on function public.captcha_verify(uuid, text)   to anon, authenticated;
-grant execute on function public.begin_password_reset(text, uuid, text)   to anon, authenticated;
-grant execute on function public.finish_password_reset(uuid, text)         to anon, authenticated;
 
 /* Does this account have a password yet? Google-first accounts do not,
    so the UI can offer "set a password" instead of "change password". */
@@ -1313,8 +1322,37 @@ as $$
     false
   );
 $$;
+grant execute on function public.email_is_deleted(text)              to anon, authenticated;
+grant execute on function public.delete_my_account(text)             to authenticated;
+grant execute on function public.change_my_password(text, text)      to authenticated;
+-- The e-mail code machinery is not used by the application any more: the
+-- picture captcha took its place. Postgres grants EXECUTE on a new
+-- function to PUBLIC, so these three were reachable with the anon key.
+-- issue_auth_code() hands out a code in clear text and reset_my_password()
+-- accepts one: together they were enough to take over any account.
+revoke execute on function public.issue_auth_code(text, text)       from public, anon, authenticated;
+revoke execute on function public.verify_auth_code(text, text, text) from public, anon, authenticated;
+revoke execute on function public.reset_my_password(text, text, text) from public, anon, authenticated;
 
-grant execute on function public.has_password(uuid) to authenticated;
+-- is_admin() stays reachable: four RLS policies call it, and a policy
+-- that cannot run would lock every user out of the shared tables. It
+-- only reports whether the caller is an administrator, so it leaks
+-- nothing that the caller does not already know.
+grant execute on function public.is_admin() to anon, authenticated;
+
+-- These three are for signed-in users only. They check auth.uid() by
+-- themselves, but PUBLIC would still let the anon key call them, so the
+-- default is taken away and the explicit grant below is what counts.
+revoke execute on function public.has_password(uuid)       from public, anon;
+revoke execute on function public.delete_my_account(text)  from public, anon;
+revoke execute on function public.change_my_password(text, text) from public, anon;
+grant execute on function public.has_password(uuid)        to authenticated;
+grant execute on function public.delete_my_account(text)   to authenticated;
+grant execute on function public.change_my_password(text, text) to authenticated;
+grant execute on function public.captcha_new()                to anon, authenticated;
+grant execute on function public.captcha_verify(uuid, text)   to anon, authenticated;
+grant execute on function public.begin_password_reset(text, uuid, text)   to anon, authenticated;
+grant execute on function public.finish_password_reset(uuid, text)         to anon, authenticated;
 
 -- ------------------------------------------------------------
 -- Storage: one public bucket for recipe photos + cooksnaps

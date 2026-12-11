@@ -392,6 +392,12 @@
       p_answer: captcha.answer,
     });
     if (res.error) return { data: null, error: friendly(res.error) };
+    /* The server answers with { error: "CODE" } in the body. It has to
+       be that way: an exception would roll the whole transaction back,
+       and the attempt counter would go back with it. */
+    if (res.data && res.data.error) {
+      return { data: null, error: friendly({ message: res.data.error }) };
+    }
     return { data: res.data, error: null };
   }
 
@@ -414,6 +420,10 @@
       p_new: newPassword,
     });
     if (res.error) return { data: null, error: friendly(res.error) };
+    /* Juga dalam bentuk { error: "CODE" } di body, alasannya sama. */
+    if (res.data && res.data.error) {
+      return { data: null, error: friendly({ message: res.data.error }) };
+    }
     return { data: res.data, error: null };
   }
 
