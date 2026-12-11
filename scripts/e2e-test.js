@@ -21,6 +21,7 @@
      10. the theme and the language switcher work
      11. the interface is readable in Indonesian and in English
      12. the layout survives a narrow viewport
+     13. the captcha picture guards the sign-in and sign-up forms
 
    Exit code 0 means every check passed.
    ============================================================ */
@@ -435,6 +436,50 @@ async function main() {
     (e) => !/favicon|ERR_BLOCKED|net::ERR_|Failed to load resource/i.test(e)
   );
   check("no uncaught runtime errors", realErrors.length === 0, realErrors.slice(0, 3).join(" | "));
+
+  /* ------------------------------------------- 13. the captcha gate */
+  section("13. Captcha");
+  // Sign out first: the forms live in the login modal.
+  await page.evaluate(() => {
+    try { window.LMC.db.demo.writeSession(null); } catch (e) {}
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".recipe-card, .empty-state", { timeout: 20000 });
+  await page.waitForTimeout(600);
+
+  const signInButton = page.getByRole("button", { name: /masuk|sign in/i }).first();
+  if (await signInButton.count()) {
+    await signInButton.click();
+    await page.waitForTimeout(900);
+
+    const picture = page.locator(".captcha__pic svg");
+    check("the sign-in form shows a captcha picture", (await picture.count()) === 1);
+    check(
+      "the picture is drawn from shapes, not letters",
+      (await page.locator(".captcha__pic svg text").count()) === 0 &&
+        (await page.locator(".captcha__pic svg rect").count()) > 20
+    );
+    check("the captcha answer box is there", (await page.locator(".captcha__input").count()) === 1);
+
+    // A wrong code must be refused, and a new picture must be drawn.
+    // The other fields are filled in too: the browser would otherwise
+    // block the submit and nothing would be checked.
+    const before = await page.locator(".captcha__pic svg").innerHTML();
+    await page.locator("#auth-email").fill("almer.demo@lmc.test");
+    await page.locator("#auth-password").fill("CookNow#2026");
+    await page.locator(".captcha__input").fill("ZZZZZ");
+    await page.locator('button[type="submit"]').click();
+    await page.waitForTimeout(1200);
+    const errorText = await page.locator(".form-error").first().innerText().catch(() => "");
+    check("a wrong captcha is refused", /tidak cocok|does not match/i.test(errorText), errorText);
+    const after = await page.locator(".captcha__pic svg").innerHTML();
+    check("a new picture is drawn after a wrong answer", before !== after);
+
+    await page.locator('button[aria-label="close"], .modal__close').first().click().catch(() => {});
+    await page.waitForTimeout(400);
+  } else {
+    check("the login button opens the sign-in form", false, "no sign-in button found");
+  }
 
   /* --------------------------------------------------------- summary */
   await browser.close();

@@ -11,14 +11,18 @@
    own bcrypt hashes and this file never sees them.
 
    Flow summary
-     register       manual  -> account + signup code -> verify -> session
-                    google  -> account (no password) -> set password -> session
-     sign in        manual  -> password -> signin code -> session
-                    google  -> password OR signin code -> session
-     forgot         email -> reset code -> new password
+     register       captcha -> account -> session
+     sign in        captcha -> password -> session
+     forgot         captcha -> reset link by e-mail -> new password
      change         current password -> new password
                     (forgotten -> the forgot flow)
      delete         password -> tombstone + orphan public content
+
+   The code that used to arrive by e-mail is gone. Supabase's built-in
+   SMTP only delivers to project team members, so for everybody else the
+   code never showed up and registration was impossible. A drawn picture
+   (window.LMC.captchaImage) takes its place: the answer is checked
+   before any credential is looked at.
    ============================================================ */
 (function () {
   "use strict";
@@ -126,7 +130,9 @@
 
   function onChange(callback) {
     if (db.isDemo) return function () {};
-    var sub = client.auth.onAuthStateChange(function () { callback(); });
+    /* The event is passed on: "PASSWORD_RECOVERY" is how a reset link
+       announces that a new password may be set. */
+    var sub = client.auth.onAuthStateChange(function (event) { callback(event); });
     return function () {
       if (sub && sub.data && sub.data.subscription) sub.data.subscription.unsubscribe();
     };
@@ -141,12 +147,37 @@
     return { error: res.error || null };
   }
 
+  /* ------------------------------------------------------- captcha */
+  /**
+   * The drawn picture is the gate. It is checked here, in the API layer,
+   * so no screen can skip it: a caller without a solved picture never
+   * reaches a credential check.
+   */
+  async function checkCaptcha(captcha) {
+    if (!captcha || !captcha.challenge || !captcha.answer) {
+      return { error: { message: "captcha", code: "captcha_required" } };
+    }
+    var ok = false;
+    try {
+      ok = await window.LMC.captchaImage.verify(captcha.challenge, captcha.answer);
+    } catch (e) {
+      return { error: { message: "captcha", code: "captcha_failed" } };
+    }
+    if (!ok) {
+      return { error: { message: "captcha", code: "captcha_wrong" } };
+    }
+    return { error: null };
+  }
+
   /* --------------------------------------------------- register */
   /**
    * Manual registration. Creates the account and issues an email code;
    * the caller shows the code screen and then calls verifySignUp.
    */
-  async function signUp(email, password, username, captchaToken) {
+  async function signUp(email, password, username, captcha) {
+    var gate = await checkCaptcha(captcha);
+    if (gate.error) return { data: null, error: gate.error };
+
     if (db.isDemo) {
       await delay();
       return engine.register(email, password, username);
@@ -170,73 +201,30 @@
       options: {
         data: { username: username || undefined },
         emailRedirectTo: window.location.origin,
-        captchaToken: captchaToken || undefined,
       },
     });
     if (res.error) return { data: null, error: res.error };
 
-    // Supabase sends its own confirmation mail; we also issue a code so the
-    // in-app code screen works without depending on the mail provider.
-    var code = null;
-    try {
-      var issued = await client.rpc("issue_auth_code", {
-        p_email: email,
-        p_purpose: "signup",
-      });
-      code = issued.data || null;
-    } catch (e) {}
-
+    // The account exists now, so trade the password for a session right
+    // away. Nothing is mailed: the picture was the proof.
+    var signInRes = await client.auth.signInWithPassword({
+      email: email,
+      password: password,
+    });
+    if (signInRes.error) {
+      return { data: null, error: { message: signInRes.error.message } };
+    }
     return {
-      data: { user: res.data.user, code: code, needsConfirmation: !res.data.session },
+      data: { user: signInRes.data.user, session: signInRes.data.session },
       error: null,
     };
   }
 
-  /** Finish registration by verifying the emailed code. */
-  async function verifySignUp(email, code, password) {
-    if (db.isDemo) {
-      await delay();
-      var ok = await engine.verifyCode(email, "signup", code);
-      if (!ok) {
-        return { error: { message: "The verification code is invalid or expired." } };
-      }
+  /** The picture first, then the password. Nothing is mailed. */
+  async function signIn(email, password, captcha) {
+    var gate = await checkCaptcha(captcha);
+    if (gate.error) return { data: null, error: gate.error };
 
-      var target = demoFindByEmail(email);
-      if (!target) return { error: { message: "Account not found." } };
-
-      var raw = demoRaw();
-      target.email_verified = true;
-      demoSaveRaw(raw);
-
-      var pub = engine.publicUser(target);
-      engine.writeSession(pub);
-      return { data: pub, error: null };
-    }
-
-    var res = await client.rpc("verify_auth_code", {
-      p_email: email,
-      p_purpose: "signup",
-      p_code: code,
-    });
-    if (res.error) return { error: res.error };
-    if (res.data !== true) {
-      return { error: { message: "The verification code is invalid or expired." } };
-    }
-
-    // The code proved the address; now trade the password for a session.
-    var signInRes = await client.auth.signInWithPassword({ email: email, password: password });
-    if (signInRes.error) {
-      return {
-        data: null,
-        error: { message: "The code is valid. Please sign in with your password." },
-      };
-    }
-    return { data: { user: signInRes.data.user }, error: null };
-  }
-
-  /* ------------------------------------------------------ sign in */
-  /** Step 1: check the password, then demand an email code. */
-  async function signIn(email, password, captchaToken) {
     if (db.isDemo) {
       await delay();
       return engine.signIn(email, password);
@@ -245,49 +233,10 @@
     var res = await client.auth.signInWithPassword({
       email: email,
       password: password,
-      options: { captchaToken: captchaToken || undefined },
     });
     if (res.error) return { data: null, error: res.error };
 
-    var code = null;
-    try {
-      var issued = await client.rpc("issue_auth_code", { p_email: email, p_purpose: "signin" });
-      code = issued.data || null;
-    } catch (e) {}
-
-    // Keep the session: the code is a second factor, not a replacement.
-    return { data: { user: res.data.user, code: code, session: res.data.session }, error: null };
-  }
-
-  /** Step 2: verify the sign-in code. */
-  async function verifySignIn(email, code) {
-    if (db.isDemo) {
-      await delay();
-      var ok = await engine.verifyCode(email, "signin", code);
-      if (!ok) {
-        return { error: { message: "The verification code is invalid or expired." } };
-      }
-
-      var target = demoFindByEmail(email);
-      if (!target) return { error: { message: "Account not found." } };
-
-      var pub = engine.publicUser(target);
-      engine.writeSession(pub);
-      return { data: pub, error: null };
-    }
-
-    var res = await client.rpc("verify_auth_code", {
-      p_email: email,
-      p_purpose: "signin",
-      p_code: code,
-    });
-    if (res.error) return { error: res.error };
-    if (res.data !== true) {
-      return { error: { message: "The verification code is invalid or expired." } };
-    }
-
-    var got = await client.auth.getUser();
-    return { data: { user: got.data ? got.data.user : null }, error: null };
+    return { data: { user: res.data.user, session: res.data.session }, error: null };
   }
 
   /* -------------------------------------------------- google SSO */
@@ -377,7 +326,10 @@
   }
 
   /* ------------------------------------------------ forgot password */
-  async function requestPasswordReset(email, captchaToken) {
+  async function requestPasswordReset(email, captcha) {
+    var gate = await checkCaptcha(captcha);
+    if (gate.error) return { data: null, error: gate.error };
+
     if (db.isDemo) {
       await delay();
       if (engine.isEmailDeleted(email)) {
@@ -386,7 +338,7 @@
         };
       }
       var code = await engine.issueCode(email, "reset");
-      return { data: { code: code }, error: null };
+      return { data: { sent: true, code: code }, error: null };
     }
 
     var burned = await client.rpc("email_is_deleted", { p_email: email });
@@ -396,16 +348,32 @@
       };
     }
 
-    var issued = await client.rpc("issue_auth_code", { p_email: email, p_purpose: "reset" });
-    if (issued.error) return { error: issued.error };
-
-    // Supabase's own reset mail is the primary channel in production.
-    await client.auth.resetPasswordForEmail(email, {
+    // The reset link is the only thing that may leave the server. The code
+    // is never shown on screen: that would let anybody who knows an
+    // address take the account over.
+    var res = await client.auth.resetPasswordForEmail(email, {
       redirectTo: window.location.origin + "/?reset=1",
-      captchaToken: captchaToken || undefined,
     });
+    if (res.error) return { data: null, error: res.error };
 
-    return { data: { code: issued.data || null }, error: null };
+    return { data: { sent: true }, error: null };
+  }
+
+  /**
+   * Set a new password from a recovery link. Supabase hands out a session
+   * for the account that opened the link, so this is the only place the
+   * new password is accepted.
+   */
+  async function setPassword(password) {
+    if (db.isDemo) {
+      return { error: { message: "Password recovery is not available in demo mode." } };
+    }
+    if (!password || String(password).length < 6) {
+      return { error: { message: "Password must be at least 6 characters." } };
+    }
+    var res = await client.auth.updateUser({ password: password });
+    if (res.error) return { error: res.error };
+    return { data: { user: res.data ? res.data.user : null }, error: null };
   }
 
   async function confirmPasswordReset(email, code, newPassword) {
@@ -586,13 +554,12 @@
     getProfile: getProfile,
     updateProfile: updateProfile,
     signUp: signUp,
-    verifySignUp: verifySignUp,
     signIn: signIn,
-    verifySignIn: verifySignIn,
     signInWithGoogle: signInWithGoogle,
     setInitialPassword: setInitialPassword,
     requestPasswordReset: requestPasswordReset,
     confirmPasswordReset: confirmPasswordReset,
+    setPassword: setPassword,
     changePassword: changePassword,
     hasPassword: hasPassword,
     deleteAccount: deleteAccount,

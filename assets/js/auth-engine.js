@@ -207,7 +207,8 @@
 
     /**
      * Register manually. The account is created with a hashed password and
-     * a signup code is issued; the caller must verify it to finish.
+     * the session is written right away: the picture was the proof, no
+     * code is mailed.
      */
     register: async function (email, password, username) {
       var db = read();
@@ -255,13 +256,15 @@
       };
 
       db.users.push(user);
+      user.email_verified = true;
       write(db);
 
-      var code = await api.issueCode(email, "signup");
-      return { data: { user: api.publicUser(user), code: code }, error: null };
+      var pub = api.publicUser(user);
+      api.writeSession(pub);
+      return { data: { user: pub, session: pub }, error: null };
     },
 
-    /** Sign in with email + password. Returns a code that must be verified. */
+    /** Sign in with email + password. The session is ready right away. */
     signIn: async function (email, password) {
       var db = read();
       var user = byEmail(db, email);
@@ -278,8 +281,9 @@
         return { error: { message: "Email or password is incorrect." } };
       }
 
-      var code = await api.issueCode(user.email, "signin");
-      return { data: { user: api.publicUser(user), code: code }, error: null };
+      var pub = api.publicUser(user);
+      api.writeSession(pub);
+      return { data: { user: pub, session: pub }, error: null };
     },
 
     /** Google-first account: no password yet, so it must be set once. */
@@ -333,8 +337,9 @@
         return { data: { user: api.publicUser(user), needsPassword: true, code: code }, error: null };
       }
 
-      var signinCode = await api.issueCode(email, "signin");
-      return { data: { user: api.publicUser(user), needsPassword: false, code: signinCode }, error: null };
+      var pub = api.publicUser(user);
+      api.writeSession(pub);
+      return { data: { user: pub, needsPassword: false, session: pub }, error: null };
     },
 
     /** Give a Google-first account a password, verified by email code. */

@@ -135,29 +135,19 @@ whole content of [`schema.sql`](schema.sql), and run it.
 The file is idempotent, so running it again is safe and repairs a
 database that was created from an older version of the file.
 
+If the project already existed, run the two repair scripts in this
+order as well. Both are idempotent, so running them twice is harmless:
+
+1. `supabase/migrations/20261210_live_schema_repair.sql` — adds the
+   columns and the `notifications` table, and points the functions that
+   use `crypt()` at the `extensions` schema where Supabase keeps
+   pgcrypto.
+2. `supabase/migrations/20261211_image_captcha.sql` — adds the captcha
+   picture: the `captcha_glyphs` and `captcha_challenges` tables and the
+   `captcha_new()` and `captcha_verify()` functions.
+
 To confirm the result, run the verification query at the end of
 [`supabase/migrations/20261210_live_schema_repair.sql`](supabase/migrations/20261210_live_schema_repair.sql).
-It returns one `ok` row per column; anything reporting `missing` means
-the corresponding `ALTER TABLE` did not apply.
-
-The schema creates:
-
-| Table | Purpose |
-|---|---|
-| `profiles` | Public mirror of `auth.users`, one row per account |
-| `recipes` | Recipe content, media, category, and steps |
-| `ingredients` | Shared ingredient vocabulary |
-| `recipe_ingredients` | Which recipe uses which ingredient, and how much |
-| `comments` | Comments and cooksnap media |
-| `likes` / `bookmarks` | Personal per-user interactions |
-| `notifications` | Likes and comments on your own recipes |
-| `deleted_accounts` | Tombstones for deleted emails |
-| `auth_codes` | Hashed verification codes |
-
-It also creates the triggers that keep the counters, notifications, and
-profile mirrors in sync, the row-level security policies, and the
-`recipe-images` storage bucket.
-
 ### Step 3 — Configure the browser
 
 1. Copy the environment template:
@@ -184,8 +174,12 @@ profile mirrors in sync, the row-level security policies, and the
    the bucket in the Supabase dashboard. If you did, update the storage
    policies in `schema.sql` to match.
 
-   `HCAPTCHA_SITE_KEY` is optional. Leave it empty to run without a
-   captcha on the sign-up form.
+   The sign-in and sign-up forms are protected by a captcha picture that
+   the database draws itself. It needs no key and no third-party
+   account: `schema.sql` creates everything it uses.
+
+   `HCAPTCHA_SITE_KEY` is optional and only applies to the older
+   third-party widget, which is off by default.
 
    > **Watch out.** Write the value directly after the `=`. A value that
    > starts with `#` is treated as a comment, and the generator now

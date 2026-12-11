@@ -142,36 +142,29 @@ SUPABASE_STORAGE_BUCKET=recipe-images
 
 ---
 
-## 5. Optional value: `HCAPTCHA_SITE_KEY`
+## 5. The captcha picture (nothing to configure)
 
-Default: empty, which turns the captcha off.
+The sign-in and sign-up forms are guarded by a captcha picture that the
+database draws itself. Nothing has to be configured for it: `schema.sql`
+creates the two tables and the two functions it uses.
 
-The captcha gate uses **hCaptcha**, whose free tier has no request cap (unlike
-reCAPTCHA's 10k/month), which is why it was chosen.
+Why the database draws it, instead of a third-party widget:
 
-1. Create a free account at <https://hcaptcha.com/signup>.
-2. Add your domain (for local work add `localhost`).
-3. Copy the **site key** — a UUID — into `.env`:
+- Supabase's built-in SMTP only delivers to project team members, so a
+  verification code sent by e-mail never arrived for ordinary users and
+  signing up was impossible.
+- The answer never leaves the server. It is kept as a bcrypt hash in
+  `public.captcha_challenges`, and the picture is built from a 5x7 bitmap
+  font, so the SVG that reaches the browser contains shapes and not
+  letters.
+- A picture is good for five minutes and five tries, and is deleted the
+  moment it is answered.
 
-```dotenv
-HCAPTCHA_SITE_KEY=0a1b2c3d-4e5f-6789-abcd-ef0123456789
-```
+The alphabet skips the characters people mix up: no `0`/`O` and no `1`/`I`.
 
-4. Copy the **secret key** into Supabase, never into `.env`:
-
-```
-Supabase Dashboard -> Authentication -> Settings -> Captcha
-  Provider: hCaptcha
-  Secret:   <the secret key from hCaptcha>
-```
-
-Supabase verifies every token against that secret server-side. The browser only
-ever holds the public site key.
-
-Leave `HCAPTCHA_SITE_KEY` empty and the widget is skipped entirely, so demo mode
-and local development need no keys at all.
-
----
+`HCAPTCHA_SITE_KEY` still exists for the older third-party widget in
+`assets/js/captcha.js`. It is off by default and the sign-in form does
+not use it; the image captcha replaced it.
 
 ## 6. Generate the browser configuration
 

@@ -176,7 +176,10 @@ Do not:
 
 - Use service-role credentials in browser code
 - Add client access to `deleted_accounts`
-- Add client access to `auth_codes`
+- Add client access to `auth_codes`, `captcha_challenges`, or `captcha_glyphs`
+- Put the captcha answer in the browser, or render it as text instead of shapes
+- Bring back the e-mail verification code: Supabase's SMTP only reaches
+  project team members, so it never arrives for ordinary users
 - Store passwords in custom tables
 - Store verification codes in clear text
 - Trust frontend ownership checks alone
@@ -204,6 +207,24 @@ Never expose or generate:
 - Supabase secret keys
 - Database passwords
 - hCaptcha secret keys
+
+### The captcha picture
+
+The sign-in and sign-up forms are guarded by `public.captcha_new()` and
+`public.captcha_verify()`. Two rules come with it:
+
+- The answer never reaches the browser. It stays in
+  `public.captcha_challenges` as a bcrypt hash, and the picture is drawn
+  from the 5x7 bitmap font in `public.captcha_glyphs`, so the SVG holds
+  `<rect>` elements and no letters.
+- The captcha is checked in the API layer (`LMC.api.auth.signIn` and
+  `signUp`), not in the screen. A screen that forgets to check it cannot
+  open the door.
+
+Keep `set search_path = public, extensions` on every function that calls
+`crypt()` or `gen_salt()`: Supabase installs pgcrypto in the `extensions`
+schema, and with `public` alone those calls fail at runtime with
+"function gen_salt(unknown, integer) does not exist".
 - Private API credentials
 - Session tokens
 - Password dumps

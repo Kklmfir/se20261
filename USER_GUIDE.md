@@ -120,17 +120,22 @@ Click **Masuk** in the top bar.
 1. Click **Daftar**.
 2. Fill in a username, an email address, and a password of at least six
    characters.
-3. If the project has a captcha configured, complete it.
+3. Type the five characters shown in the **Kode keamanan** picture into
+   the box next to it.
 4. Submit.
 
-The application sends a verification code to your email. Enter it in the
-form to finish. The code is short-lived and can only be used once.
+You are signed in straight away. There is no e-mail step: the picture is
+the proof, so no confirmation mail has to arrive first.
+
+If the characters are hard to read, click **Ganti gambar** to get a new
+picture. The picture is good for five minutes and five tries.
 
 ### Signing in
 
 1. Click **Masuk**.
 2. Enter your email address and password.
-3. Submit.
+3. Type the characters from the **Kode keamanan** picture.
+4. Submit.
 
 **Lanjutkan dengan Google** appears as a separate button when the project
 has Google enabled. Accounts created that way may need to set a password
@@ -139,7 +144,12 @@ the first time.
 ### Forgot your password
 
 Click **Lupa kata sandi** on the sign-in form, enter your email address,
-and follow the instructions in the message that arrives.
+type the characters from the picture, and press **Kirim tautan**. A reset
+link is sent to that address; open it and pick a new password.
+
+The link is the only thing that leaves the server, which is deliberate: a
+code that was shown on screen would let anybody who knows an address take
+the account over.
 
 ### Signing out
 

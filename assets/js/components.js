@@ -1174,7 +1174,9 @@
        can show it. In production this stays empty and the email is real. */
     var [demoCode, setDemoCode] = useState("");
 
-    var isCodeScreen = screen === "code" || screen === "reset";
+    /* The code box is only left for the two flows that still use a code:
+       the demo reset and the Google first-password step. */
+    var isCodeScreen = screen === "reset";
     var isSignup = screen === "up";
     /* True while the code screen belongs to a registration (purpose "signup")
        rather than a sign-in (purpose "signin"). */
@@ -1185,11 +1187,13 @@
        dashboard while the tab is still open. */
     var [providers, setProviders] = useState(null);
     var providerKey = props.providerKey;
-    /* hCaptcha token, or "" when captcha is off / not solved yet. */
-    var [captchaToken, setCaptchaToken] = useState("");
-    var captchaRef = useRef(null);
-    var captchaBox = useRef(null);
-    var captchaOn = !!(window.LMC.captcha && window.LMC.captcha.enabled());
+    /* The drawn picture. `challenge` is { id, svg }, `capAnswer` is what
+       the user typed. The picture is the proof that replaces the e-mail
+       code, so it has to be solved before anything else happens. */
+    var [challenge, setChallenge] = useState(null);
+    var [capAnswer, setCapAnswer] = useState("");
+    var [capError, setCapError] = useState("");
+    var [capBusy, setCapBusy] = useState(false);
 
     useEffect(function () {
       LMC.api.auth.providers(true).then(function (res) {
@@ -1197,20 +1201,52 @@
       });
     }, [providerKey]);
 
-    /* Render the captcha widget whenever a screen that mutates auth is
-       showing. Solved tokens are single-use, so a reset clears it. */
+    /* Draw a fresh picture for every screen that asks for one. */
     useEffect(function () {
-      if (!captchaOn || !captchaBox.current || !window.LMC.captcha) return;
-      var node = captchaBox.current;
-      node.innerHTML = "";
-      captchaRef.current = window.LMC.captcha.render(node, function (token) {
-        setCaptchaToken(token || "");
-      });
+      if (screen !== "in" && screen !== "up" && screen !== "forgot") return;
+      var alive = true;
+      setCapBusy(true);
+      setCapError("");
+      setCapAnswer("");
+      window.LMC.captchaImage.load().then(
+        function (ch) {
+          if (!alive) return;
+          setChallenge(ch);
+          setCapBusy(false);
+        },
+        function (err) {
+          if (!alive) return;
+          setCapBusy(false);
+          setCapError(captchaError(err));
+        }
+      );
       return function () {
-        if (captchaRef.current && captchaRef.current.remove) captchaRef.current.remove();
-        captchaRef.current = null;
+        alive = false;
       };
-    }, [screen, captchaOn]);
+    }, [screen]);
+
+    function captchaError(err) {
+      var m = (err && err.message) || "";
+      if (m === "captcha_missing") return t("auth.captcha.missing");
+      return m || t("auth.captcha.failed");
+    }
+
+    /* Another picture, on request. */
+    function refreshCaptcha() {
+      setCapBusy(true);
+      setCapError("");
+      setCapAnswer("");
+      window.LMC.captchaImage.load().then(
+        function (ch) {
+          setChallenge(ch);
+          setCapBusy(false);
+        },
+        function (err) {
+          setCapBusy(false);
+          setCapError(captchaError(err));
+        }
+      );
+    }
 
     useEffect(function () {
       function onKey(e) { if (e.key === "Escape") props.onClose(); }
@@ -1220,10 +1256,20 @@
 
     function clearMsg() { setError(""); setNotice(""); setDemoCode(""); }
 
-    /* Solved captcha tokens are single use: drop it after each submit. */
+    /* The API hands back a code for the captcha errors; the wording lives
+       in the translation file so it follows the language of the page. */
+    function authError(res) {
+      if (res && res.error && res.error.code === "captcha_wrong") return t("auth.captcha.wrong");
+      if (res && res.error && res.error.code === "captcha_required") return t("auth.captcha.required");
+      if (res && res.error && res.error.code === "captcha_failed") return t("auth.captcha.failed");
+      return (res && res.error && res.error.message) || t("toast.error");
+    }
+
+    /* A picture is good for one try only, so it is thrown away after
+       every submit. */
     function spendCaptcha() {
-      setCaptchaToken("");
-      if (captchaRef.current && captchaRef.current.reset) captchaRef.current.reset();
+      setCapAnswer("");
+      setChallenge(null);
     }
 
     function go(next) {
@@ -1241,46 +1287,46 @@
     async function submit(e) {
       if (e) e.preventDefault();
       clearMsg();
-      /* Captcha is the gate for anything that creates or mutates auth. */
-      if (captchaOn && !captchaToken) {
-        setError(t("auth.captcha.required"));
-        return;
-      }
       setBusy(true);
       try {
         /* ---- email + password (sign in) ---- */
         if (screen === "in") {
-          var res = await LMC.api.auth.signIn(email, password, captchaToken);
-          if (res.error) { setError(res.error.message || t("toast.error")); return; }
-          setSignupFlow(false);
+          if (!capAnswer.trim()) { setError(t("auth.captcha.required")); return; }
+          var res = await LMC.api.auth.signIn(email, password, {
+            challenge: challenge,
+            answer: capAnswer,
+          });
+          if (res.error) {
+            setError(authError(res));
+            refreshCaptcha();
+            return;
+          }
           spendCaptcha();
-          setDemoCode(res.data && res.data.code ? res.data.code : "");
-          setNotice(t("auth.code.sub", { email: email }));
-          setScreen("code");
+          finish();
           return;
         }
 
         /* ---- register ---- */
         if (screen === "up") {
-          var up = await LMC.api.auth.signUp(email, password, username, captchaToken);
-          if (up.error) { setError(up.error.message || t("toast.error")); return; }
-          setSignupFlow(true);
+          if (!capAnswer.trim()) { setError(t("auth.captcha.required")); return; }
+          var up = await LMC.api.auth.signUp(email, password, username, {
+            challenge: challenge,
+            answer: capAnswer,
+          });
+          if (up.error) {
+            setError(authError(up));
+            refreshCaptcha();
+            return;
+          }
           spendCaptcha();
-          setDemoCode(up.data && up.data.code ? up.data.code : "");
-          setNotice(t("auth.code.sub", { email: email }));
-          setScreen("code");
+          finish();
           return;
         }
 
-        /* ---- verify the sign-in / sign-up code ---- */
-        if (screen === "code") {
-          /* A registration code has purpose "signup"; a sign-in code has
-             purpose "signin". The screen does not know which, so try the
-             one that matches how we got here. */
-          var vr = signupFlow
-            ? await LMC.api.auth.verifySignUp(email, code, password)
-            : await LMC.api.auth.verifySignIn(email, code);
-          if (vr.error) { setError(t("auth.code.invalid")); return; }
+        /* ---- from a reset link: set a new password ---- */
+        if (screen === "newpass") {
+          var np = await LMC.api.auth.setPassword(password);
+          if (np.error) { setError(np.error.message || t("toast.error")); return; }
           finish();
           return;
         }
@@ -1293,14 +1339,29 @@
           return;
         }
 
-        /* ---- forgot: ask for a reset code ---- */
+        /* ---- forgot: ask for a reset link ---- */
         if (screen === "forgot") {
-          var rp = await LMC.api.auth.requestPasswordReset(email, captchaToken);
-          if (rp.error) { setError(rp.error.message || t("toast.error")); return; }
+          if (!capAnswer.trim()) { setError(t("auth.captcha.required")); return; }
+          var rp = await LMC.api.auth.requestPasswordReset(email, {
+            challenge: challenge,
+            answer: capAnswer,
+          });
+          if (rp.error) {
+            setError(rp.error.message || t("toast.error"));
+            refreshCaptcha();
+            return;
+          }
           spendCaptcha();
-          setDemoCode(rp.data && rp.data.code ? rp.data.code : "");
-          setNotice(t("auth.code.sub", { email: email }));
-          setScreen("reset");
+          /* Live: the link is on its way by e-mail, nothing to show here.
+             Demo: there is no mail, so the code is shown to keep the flow
+             walkable. */
+          if (rp.data && rp.data.code) {
+            setDemoCode(rp.data.code);
+            setNotice(t("auth.reset.demo"));
+            setScreen("reset");
+            return;
+          }
+          setNotice(t("auth.forgot.sent", { email: email }));
           return;
         }
 
@@ -1348,7 +1409,10 @@
       setBusy(true);
       try {
         if (screen === "reset") {
-          var rp = await LMC.api.auth.requestPasswordReset(email);
+          var rp = await LMC.api.auth.requestPasswordReset(email, {
+            challenge: challenge,
+            answer: capAnswer,
+          });
           if (rp.error) { setError(rp.error.message || t("toast.error")); return; }
           setDemoCode(rp.data && rp.data.code ? rp.data.code : "");
         } else if (screen === "set") {
@@ -1357,12 +1421,6 @@
           if (gs.error) { setError(gs.error.message || t("toast.error")); return; }
           setDemoCode(gs.data && gs.data.code ? gs.data.code : "");
           setSignupFlow(true);
-        } else {
-          /* re-issue for sign-in by replaying the password step */
-          var rs = await LMC.api.auth.signIn(email, password);
-          if (rs.error) { setError(rs.error.message || t("toast.error")); return; }
-          setSignupFlow(false);
-          setDemoCode(rs.data && rs.data.code ? rs.data.code : "");
         }
         setNotice(t("auth.code.resent"));
       } finally {
@@ -1371,16 +1429,15 @@
     }
 
     var title = {
-      in: t("auth.title.in"), up: t("auth.title.up"), code: t("auth.code.title"),
+      in: t("auth.title.in"), up: t("auth.title.up"),
       set: t("auth.set.title"), forgot: t("auth.forgot.title"),
-      reset: t("auth.reset.title"),
+      reset: t("auth.reset.title"), newpass: t("auth.newpass.title"),
     }[screen] || t("auth.title.in");
 
     var sub = {
       in: t("auth.sub.in"), up: t("auth.sub.up"),
-      code: t("auth.code.sub", { email: email }),
       set: t("auth.set.sub"), forgot: t("auth.forgot.sub"),
-      reset: t("auth.reset.sub"),
+      reset: t("auth.reset.sub"), newpass: t("auth.newpass.sub"),
     }[screen] || "";
 
     return html`<div className="modal-backdrop" onMouseDown=${function (e) {
@@ -1422,7 +1479,7 @@
                 onInput=${function (e) { setUsername(e.target.value); }} />
           </div>` : null}
 
-          ${screen !== "code" && screen !== "reset" && screen !== "set"
+          ${screen !== "reset" && screen !== "set" && screen !== "newpass"
             ? html`<div className="field">
                 <label className="field__label" htmlFor="auth-email">${t("auth.email")}</label>
                 <input id="auth-email" className="field__input" type="email" required
@@ -1432,10 +1489,12 @@
             : null}
 
           ${screen === "in" || screen === "up" || screen === "set" || screen === "reset"
+            || screen === "newpass"
             ? html`<div className="field">
                 <label className="field__label" htmlFor="auth-password">
                   ${screen === "set" ? t("auth.set.submit")
                     : screen === "reset" ? t("auth.reset.title")
+                    : screen === "newpass" ? t("auth.newpass.title")
                     : t("auth.password")}
                 </label>
                 <input id="auth-password" className="field__input" type="password" required minlength="6"
@@ -1448,6 +1507,17 @@
                         onClick=${function () { go("forgot"); }}>${t("auth.forgot")}</button>`
                   : null}
               </div>`
+            : null}
+
+          ${screen === "in" || screen === "up" || screen === "forgot"
+            ? html`<${LMC.ui.CaptchaField}
+                t=${t}
+                challenge=${challenge}
+                value=${capAnswer}
+                onChange=${function (v) { setCapAnswer(v); }}
+                onRefresh=${refreshCaptcha}
+                error=${capError}
+                busy=${capBusy} />`
             : null}
 
           ${isCodeScreen || screen === "set" ? html`<div className="field">
@@ -1469,13 +1539,10 @@
               : screen === "set" ? t("auth.set.submit")
               : screen === "forgot" ? t("auth.forgot.submit")
               : screen === "reset" ? t("auth.reset.submit")
-              : t("auth.code.verify")}
+              : screen === "newpass" ? t("auth.newpass.submit")
+              : t("auth.submit.in")}
           </button>
         </form>
-
-        ${captchaOn
-          ? html`<div className="auth-captcha" ref=${captchaBox}></div>`
-          : null}
 
         ${screen === "in" || screen === "up"
           ? html`<div className="auth-or"><span>${t("auth.or")}</span></div>
@@ -1524,7 +1591,9 @@
   }
 
   window.LMC = window.LMC || {};
-  window.LMC.ui = {
+  /* Merge, do not replace: other files add their components to the same
+     object, and a plain assignment would drop them. */
+  window.LMC.ui = Object.assign(window.LMC.ui || {}, {
     html: html,
     Icon: Icon,
     Avatar: Avatar,
@@ -1540,5 +1609,5 @@
     AuthModal: AuthModal,
     Footer: Footer,
     Toast: Toast,
-  };
+  });
 })();

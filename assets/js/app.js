@@ -40,7 +40,14 @@
 
     useEffect(function () {
       refreshUser();
-      var unsub = LMC.api.auth.onChange(function () {
+      var unsub = LMC.api.auth.onChange(function (event) {
+        /* A reset link landed here: open the modal straight on the
+           "set a new password" screen. */
+        if (event === "PASSWORD_RECOVERY") {
+          setAuthSeed({ screen: "newpass" });
+          setAuthOpen(true);
+          return;
+        }
         refreshUser().then(function (u) {
           /* A Google-first account arrives with no password. Ask for one
              once, so the account is not left permanently password-less. */

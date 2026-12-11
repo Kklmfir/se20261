@@ -56,6 +56,9 @@ Do not introduce a framework, build pipeline, router, state manager, or styling 
 | `supabase/migrations/` | Focused repair and migration scripts |
 | `scripts/build-env.js` | Environment-to-browser configuration generator |
 | `scripts/e2e-test.js` | End-to-end functional test suite |
+| `scripts/serve.js` | Tiny static server for local testing |
+| `assets/js/captcha-image.js` | The captcha picture: loads it and checks the answer |
+| `assets/js/components-captcha.js` | The captcha field: picture, input, refresh |
 
 ## 4. Script Load Order
 
@@ -68,9 +71,11 @@ config
 → theme manager
 → Supabase client
 → auth engine
-→ captcha
+→ captcha (third-party widget, optional)
+→ captcha image
 → API modules
 → UI components
+→ captcha field
 → application shell
 ```
 
@@ -331,8 +336,10 @@ The database source of truth is [schema.sql](schema.sql).
 - Keep public content while nulling deleted authors.
 - Keep likes/bookmarks personal.
 - Use triggers for derived counters and profile lifecycle.
-- Never expose `deleted_accounts` or `auth_codes` through client policies.
+- Never expose `deleted_accounts`, `auth_codes`, `captcha_challenges`, or
+  `captcha_glyphs` through client policies.
 - Store verification codes as hashes.
+- Render the captcha as text, or hand the answer to the browser.
 - Use `security definer` only for narrow, intentional operations.
 
 ## 11. Authentication and Profile Rules

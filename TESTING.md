@@ -153,11 +153,11 @@ A **fail** on any item blocks deployment.
 |---|---|---|
 | 9.1 | Signing up with a short password is refused | The message says six characters |
 | 9.2 | Signing up with a taken username is refused | The message explains why |
-| 9.3 | The verification code is required | The form asks for six digits |
-| 9.4 | A wrong code is refused | The message says so |
-| 9.5 | A resend works | A new code arrives |
+| 9.3 | The captcha picture is required | The form asks for the code in the picture |
+| 9.4 | A wrong captcha code is refused | The message says so, and a new picture is drawn |
+| 9.5 | A new picture can be drawn | Clicking "Ganti gambar" replaces the picture |
 | 9.6 | Signing in with the wrong password is refused | The message does not leak whether the account exists |
-| 9.7 | The forgot-password flow sends a code | The email arrives |
+| 9.7 | The forgot-password flow sends a link | The link arrives by e-mail |
 | 9.8 | Signing out works | The account menu shows a signed-out state |
 | 9.9 | A signed-out visitor can still browse | The feed and the detail pages work |
 
@@ -226,6 +226,7 @@ A **fail** on any item blocks deployment.
 | 14.6 | A deleted email cannot register again | The registration is refused |
 | 14.7 | Uploaded files land in the user's own folder | The path starts with the account id |
 | 14.8 | Verification codes are never readable from the client | `auth_codes` returns nothing to the browser |
+| 14.9 | The captcha answer never reaches the browser | The picture holds shapes only, and `captcha_challenges` returns nothing |
 
 ## 15. Deployment
 

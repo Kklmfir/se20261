@@ -18,7 +18,7 @@ Local development is still available for contributors. Features that require aut
 - [User Manual](USER_GUIDE.md) - how to use the application, screen by screen
 - [Developer Handbook](DEVELOPER.md) - architecture, development rules, visual system, database, security, testing, deployment, and roadmap
 - [AI Development Guide](AI_GUIDE.md) - mandatory instructions for AI-assisted implementation
-- [Configuration Guide](CONFIGURATION.md) - complete Supabase and hCaptcha configuration
+- [Configuration Guide](CONFIGURATION.md) - complete Supabase configuration
 - [Database Schema](schema.sql) - PostgreSQL schema, RLS policies, functions, triggers, and storage policies
 
 ## Team
@@ -156,7 +156,7 @@ Never put a Supabase secret key, legacy `service_role` key, hCaptcha secret key,
 ├── USER_GUIDE.md               End-user manual
 ├── DEVELOPER.md                Development and architecture handbook
 ├── AI_GUIDE.md                 Rules for AI-assisted development
-├── CONFIGURATION.md            Supabase and hCaptcha setup
+├── CONFIGURATION.md            Supabase setup
 ├── schema.sql                  Complete database and security setup
 ├── .env.example                Environment template
 ├── package.json                Development scripts
@@ -249,7 +249,8 @@ The database model contains:
 - Likes
 - Bookmarks
 - Deleted-account tombstones
-- Short-lived authentication codes
+- A captcha picture that the database draws, so no e-mail code is needed
+- Short-lived authentication codes for the flows that still use one
 
 Row Level Security protects live data. Public publishing is handled through published recipe policies, while private collections and personal writes are restricted to the authenticated owner.
 
