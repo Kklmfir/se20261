@@ -536,12 +536,18 @@
     var [current, setCurrent] = useState("");
     var [next, setNext] = useState("");
     var [confirm, setConfirm] = useState("");
-    var [code, setCode] = useState("");
+    /* The ticket is the receipt of a solved picture: it buys a new
+       password once. Nothing is shown on screen. */
+    var [ticket, setTicket] = useState("");
     var [busy, setBusy] = useState(false);
     var [error, setError] = useState("");
     var [note, setNote] = useState("");
-    var [demoCode, setDemoCode] = useState("");
     var [hasPw, setHasPw] = useState(true);
+    /* The picture, for the "forgot" step. */
+    var [challenge, setChallenge] = useState(null);
+    var [capAnswer, setCapAnswer] = useState("");
+    var [capError, setCapError] = useState("");
+    var [capBusy, setCapBusy] = useState(false);
 
     useEffect(function () {
       LMC.api.auth.hasPassword(user.id).then(function (res) {
@@ -550,37 +556,76 @@
     }, [user.id]);
 
     function reset() {
-      setCurrent(""); setNext(""); setConfirm(""); setCode("");
-      setError(""); setNote(""); setDemoCode("");
+      setCurrent(""); setNext(""); setConfirm("");
+      setError(""); setNote("");
     }
 
-    function go(next2) { reset(); setMode(next2); }
+    function go(next2) {
+      reset();
+      setTicket("");
+      setCapAnswer("");
+      setMode(next2);
+    }
+
+    /* A fresh picture for the "forgot" step. */
+    function drawCaptcha() {
+      setCapBusy(true);
+      setCapError("");
+      setCapAnswer("");
+      window.LMC.captchaImage.load().then(
+        function (ch) { setChallenge(ch); setCapBusy(false); },
+        function (err) {
+          setCapBusy(false);
+          setCapError(String((err && err.message) || ""));
+        }
+      );
+    }
+
+    useEffect(function () {
+      if (mode !== "forgot") return;
+      drawCaptcha();
+    }, [mode]);
 
     async function submit(e) {
       if (e) e.preventDefault();
       setError(""); setNote("");
-      if (next !== confirm) { setError(t("profile.pw.mismatch")); return; }
-      if (!next || next.length < 6) { setError(t("profile.pw.weak")); return; }
+      /* The password is only asked for in the two modes that set one. The
+         "forgot" step asks for the picture instead, so the password is
+         not checked there. */
+      if (mode !== "forgot") {
+        if (next !== confirm) { setError(t("profile.pw.mismatch")); return; }
+        if (!next || next.length < 6) { setError(t("profile.pw.weak")); return; }
+      }
       setBusy(true);
       try {
         if (mode === "change") {
           var a = await LMC.api.auth.changePassword(user.id, current, next);
-          if (a.error) { setError(a.error.message || t("toast.error")); return; }
+          if (a.error) { setError(pwError(a)); return; }
           setNote(t("profile.pw.changed"));
           if (props.toast) props.toast(t("profile.pw.changed"));
           reset();
           return;
         }
         if (mode === "forgot") {
-          var b = await LMC.api.auth.requestPasswordReset(user.email);
-          if (b.error) { setError(b.error.message || t("toast.error")); return; }
-          setDemoCode(b.data && b.data.code ? b.data.code : "");
+          /* The picture is the proof: e-mail + picture buys a ticket. */
+          if (!capAnswer.trim()) { setError(t("auth.captcha.required")); return; }
+          var b = await LMC.api.auth.beginPasswordReset(user.email, {
+            challenge: challenge,
+            answer: capAnswer,
+          });
+          if (b.error) {
+            setError(pwError(b));
+            drawCaptcha();
+            return;
+          }
+          setTicket(b.data && b.data.ticket ? b.data.ticket : "");
+          setNote(t("auth.reset.verified"));
           setMode("reset");
           return;
         }
         /* reset */
-        var c = await LMC.api.auth.confirmPasswordReset(user.email, code, next);
-        if (c.error) { setError(c.error.message || t("toast.error")); return; }
+        var c = await LMC.api.auth.finishPasswordReset(ticket, next);
+        if (c.error) { setError(pwError(c)); return; }
         setNote(t("profile.pw.changed"));
         if (props.toast) props.toast(t("profile.pw.changed"));
         go("change");
@@ -589,25 +634,39 @@
       }
     }
 
+    /* The API answers with a code; the panel translates it. */
+    function pwError(res) {
+      var code = res && res.error && res.error.code;
+      if (code === "captcha_wrong") return t("auth.captcha.wrong");
+      if (code === "captcha_required") return t("auth.captcha.required");
+      if (code === "captcha_failed") return t("auth.captcha.failed");
+      if (code === "captcha_expired") return t("auth.captcha.expired");
+      if (code === "no_account") return t("auth.error.no_account");
+      if (code === "account_deleted") return t("auth.error.account_deleted");
+      if (code === "too_many") return t("auth.error.too_many");
+      if (code === "ticket_invalid") return t("auth.error.ticket_invalid");
+      if (code === "wrong_password") return t("auth.error.wrong_password");
+      if (code === "weak_password") return t("auth.error.weak_password");
+      return (res && res.error && res.error.message) || t("toast.error");
+    }
+
     var title = mode === "forgot" ? t("profile.pw.forgot.title")
       : mode === "reset" ? t("profile.pw.reset.title")
       : t("profile.pw.title");
+    var hint = mode === "forgot" ? t("profile.pw.forgot.hint")
+      : mode === "reset" ? t("profile.pw.reset.hint")
+      : t("profile.pw.hint");
 
     return html`<section className="panel">
       <div className="panel__head">
         <div>
           <h2 className="panel__title">${title}</h2>
-          <p className="panel__hint">${t("profile.pw.hint")}</p>
+          <p className="panel__hint">${hint}</p>
         </div>
       </div>
 
       ${error ? html`<div className="form-error" role="alert">${error}</div>` : null}
       ${note ? html`<div className="form-note form-note--ok" role="status">${note}</div>` : null}
-      ${demoCode
-        ? html`<div className="form-note form-note--ok">${t("auth.demo.note")}
-            <br /><strong>${t("auth.code.label")}: ${demoCode}</strong></div>`
-        : null}
-
       ${mode === "change" && !hasPw
         ? html`<p className="form-note">${t("profile.pw.google.only")}</p>`
         : null}
@@ -625,16 +684,6 @@
             </div>`
           : null}
 
-        ${mode === "reset"
-          ? html`<div className="field">
-              <label className="field__label" htmlFor="pw-code">${t("auth.code.label")}</label>
-              <input id="pw-code" className="field__input field__input--code" type="text"
-                  inputMode="numeric" pattern="[0-9]*" maxlength="6" required
-                  value=${code} placeholder=${t("auth.code.ph")} autocomplete="one-time-code"
-                  onInput=${function (e) { setCode(e.target.value.replace(/[^0-9]/g, "")); }} />
-            </div>`
-          : null}
-
         ${mode === "forgot"
           ? html`<div className="field">
               <label className="field__label" htmlFor="pw-mail">${t("auth.email")}</label>
@@ -642,10 +691,18 @@
                   value=${user.email || ""} readOnly
                   onInput=${function (e) { /* email is fixed to the signed-in account */ }} />
               <span className="field__help">${t("profile.pw.mail.help")}</span>
-            </div>`
+            </div>
+            <${LMC.ui.CaptchaField}
+              t=${t}
+              challenge=${challenge}
+              value=${capAnswer}
+              onChange=${function (v) { setCapAnswer(v); }}
+              onRefresh=${drawCaptcha}
+              error=${capError}
+              busy=${capBusy} />`
           : null}
 
-        ${mode !== "forgot"
+        ${mode === "change" || mode === "reset"
           ? html`<div className="field">
               <label className="field__label" htmlFor="pw-next">${t("profile.pw.new")}</label>
               <${LMC.ui.PasswordField}

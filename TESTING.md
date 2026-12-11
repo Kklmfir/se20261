@@ -157,7 +157,13 @@ A **fail** on any item blocks deployment.
 | 9.4 | A wrong captcha code is refused | The message says so, and a new picture is drawn |
 | 9.5 | A new picture can be drawn | Clicking "Ganti gambar" replaces the picture |
 | 9.6 | Signing in with the wrong password is refused | The message does not leak whether the account exists |
-| 9.7 | The forgot-password flow sends a link | The link arrives by e-mail |
+| 9.7 | The forgot-password flow asks for the picture | No code field; the picture is there |
+| 9.7b | A wrong picture buys no reset | The message says the code does not match, and a new picture is drawn |
+| 9.7c | The right picture leads to a new-password screen | The screen asks for the password twice, and no code |
+| 9.7d | A password reset works | The new password signs in; the old one is refused |
+| 9.7e | A reset ticket works only once | Using it twice is refused |
+| 9.7f | A password change works | The new password signs in; the old one is refused |
+| 9.7g | A wrong current password is refused | The message says so, and no SQL error is shown |
 | 9.10 | The first Google password asks for the picture | No code field, and the picture is there |
 | 9.11 | The first Google password can be saved | The account gets a password |
 | 9.12 | A password can be revealed | The eye button shows the text, and hides it again |
@@ -230,6 +236,8 @@ A **fail** on any item blocks deployment.
 | 14.6 | A deleted email cannot register again | The registration is refused |
 | 14.7 | Uploaded files land in the user's own folder | The path starts with the account id |
 | 14.8 | Verification codes are never readable from the client | `auth_codes` returns nothing to the browser |
+| 14.9 | The anon key cannot reach the code functions | Calling `issue_auth_code` or `reset_my_password` with the anon key is refused |
+| 14.10 | A reset ticket is never readable from the client | `reset_tickets` returns nothing to the browser |
 | 14.9 | The captcha answer never reaches the browser | The picture holds shapes only, and `captcha_challenges` returns nothing |
 
 ## 15. Deployment

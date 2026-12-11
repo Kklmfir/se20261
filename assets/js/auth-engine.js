@@ -25,14 +25,21 @@
 
   /* ------------------------------------------------------ storage */
   function read() {
+    var parsed = null;
     try {
       var raw = localStorage.getItem(DB_KEY);
-      if (raw) {
-        var parsed = JSON.parse(raw);
-        if (parsed && parsed.users) return parsed;
-      }
+      if (raw) parsed = JSON.parse(raw);
     } catch (e) {}
-    return { users: [], tombstones: [], codes: [] };
+    if (!parsed || !parsed.users) {
+      return { users: [], tombstones: [], codes: [] };
+    }
+    /* An older store, or a hand-edited one, may be missing a list. Every
+       reader expects an array, so fill the gaps here instead of at each
+       call site. */
+    if (!Array.isArray(parsed.users)) parsed.users = [];
+    if (!Array.isArray(parsed.tombstones)) parsed.tombstones = [];
+    if (!Array.isArray(parsed.codes)) parsed.codes = [];
+    return parsed;
   }
 
   function write(db) {
@@ -449,18 +456,92 @@
       return { data: { changed: true }, error: null };
     },
 
-    resetPassword: async function (email, code, next) {
-      if (!next || String(next).length < 6) {
-        return { error: { message: "Password must be at least 6 characters." } };
+    /* ---------- password reset ---------- */
+    /**
+     * The picture is checked by the caller (the demo has no server to
+     * check it), so this only hands out a ticket: a receipt that proves
+     * the picture was solved. It names the address, expires in ten
+     * minutes and works once.
+     */
+    beginPasswordReset: async function (email) {
+      var db = read();
+      var want = String(email || "").trim().toLowerCase();
+
+      if (isTombstoned(db, want)) {
+        return {
+          error: {
+            code: "account_deleted",
+            message: "This email belongs to a permanently deleted account.",
+          },
+        };
       }
-      var ok = await api.verifyCode(email, "reset", code);
-      if (!ok) return { error: { message: "The verification code is invalid or expired." } };
+      if (!byEmail(db, want)) {
+        return {
+          error: { code: "no_account", message: "No account uses this email address." },
+        };
+      }
+
+      var ticket = newCode();
+      db.codes = db.codes.filter(function (c) {
+        return !(String(c.email).toLowerCase() === want && c.purpose === "reset");
+      });
+      db.codes.push({
+        email: want,
+        purpose: "reset",
+        code_hash: await digestCode(ticket),
+        expires_at: now() + CODE_TTL_MS,
+        consumed_at: null,
+        attempts: 0,
+      });
+      write(db);
+      return { data: { ticket: ticket }, error: null };
+    },
+
+    /** The ticket buys the new password. It works once and only once. */
+    finishPasswordReset: async function (ticket, next) {
+      if (!next || String(next).length < 6) {
+        return {
+          error: {
+            code: "weak_password",
+            message: "Password must be at least 6 characters.",
+          },
+        };
+      }
 
       var db = read();
-      var user = byEmail(db, email);
-      if (!user) return { error: { message: "Account not found." } };
+      var digest = await digestCode(String(ticket || "").trim());
+      var row = null;
+      for (var i = db.codes.length - 1; i >= 0; i--) {
+        var c = db.codes[i];
+        if (c.purpose === "reset" && !c.consumed_at && c.code_hash === digest) {
+          row = c;
+          break;
+        }
+      }
+      if (!row) {
+        return {
+          error: {
+            code: "ticket_invalid",
+            message: "The reset ticket is no longer valid. Start again.",
+          },
+        };
+      }
+      if (row.expires_at < now()) {
+        db.codes = db.codes.filter(function (x) { return x !== row; });
+        write(db);
+        return {
+          error: {
+            code: "ticket_invalid",
+            message: "The reset ticket is no longer valid. Start again.",
+          },
+        };
+      }
+
+      var user = byEmail(db, row.email);
+      if (!user) return { error: { code: "no_account", message: "Account not found." } };
 
       user.password_hash = await hashPassword(next);
+      row.consumed_at = now();
       write(db);
       return { data: { reset: true }, error: null };
     },

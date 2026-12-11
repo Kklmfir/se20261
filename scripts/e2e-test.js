@@ -23,6 +23,7 @@
      12. the layout survives a narrow viewport
      13. the captcha picture guards the sign-in and sign-up forms
      14. the password can be revealed and hidden again
+     15. a password can be reset with the picture, and a ticket works once
 
    Exit code 0 means every check passed.
    ============================================================ */
@@ -542,6 +543,60 @@ async function main() {
   } else {
     check("the login button opens the sign-in form", false, "no sign-in button found");
   }
+
+  /* ------------------------------------- 15. the password reset flow */
+  section("15. Password reset");
+  // The reset used to ask for a six-digit code that arrived by e-mail,
+  // which never came. It now takes the picture: address -> picture ->
+  // ticket -> new password.
+  const resetFlow = await page.evaluate(async () => {
+    const api = window.LMC.api.auth;
+    const out = { steps: [] };
+    const pic = { challenge: { id: "demo-test", demo: true, answer: "ZZZZZ" }, answer: "ZZZZZ" };
+
+    // A fresh account to reset.
+    const email = "reset.flow@lmc.test";
+    const raw = JSON.parse(localStorage.getItem("lmc:demo-auth-v1") || "{}");
+    raw.users = (raw.users || []).filter((u) => u.email !== email);
+    localStorage.setItem("lmc:demo-auth-v1", JSON.stringify(raw));
+    const signed = await api.signUp(email, "CookNow#2026", "resetflow", pic);
+    if (signed.error) { out.steps.push("signup: " + signed.error.message); return out; }
+
+    // A wrong picture must not buy a ticket.
+    const wrong = await api.beginPasswordReset(email, {
+      challenge: { id: "demo-test", demo: true, answer: "ZZZZZ" },
+      answer: "WRONG",
+    });
+    out.wrongRefused = !!(wrong.error && wrong.error.code === "captcha_wrong");
+
+    // The right picture buys one.
+    const begun = await api.beginPasswordReset(email, pic);
+    if (begun.error) { out.steps.push("begin: " + begun.error.message); return out; }
+    out.ticket = !!begun.data.ticket;
+
+    // The ticket buys the new password.
+    const done = await api.finishPasswordReset(begun.data.ticket, "CookNow#2027");
+    out.changed = !done.error;
+
+    // And it is spent: the same ticket cannot be used twice.
+    const again = await api.finishPasswordReset(begun.data.ticket, "CookNow#2028");
+    out.spentOnce = !!(again.error && again.error.code === "ticket_invalid");
+
+    // The new password works, the old one does not.
+    const withOld = await api.signIn(email, "CookNow#2026", pic);
+    const withNew = await api.signIn(email, "CookNow#2027", pic);
+    out.oldRefused = !!withOld.error;
+    out.newAccepted = !withNew.error;
+
+    return out;
+  });
+
+  check("a wrong picture buys no ticket", resetFlow.wrongRefused === true, JSON.stringify(resetFlow));
+  check("the picture buys a ticket", resetFlow.ticket === true, JSON.stringify(resetFlow));
+  check("the ticket sets the new password", resetFlow.changed === true, JSON.stringify(resetFlow));
+  check("the ticket works only once", resetFlow.spentOnce === true, JSON.stringify(resetFlow));
+  check("the old password no longer works", resetFlow.oldRefused === true, JSON.stringify(resetFlow));
+  check("the new password works", resetFlow.newAccepted === true, JSON.stringify(resetFlow));
 
   /* --------------------------------------------------------- summary */
   await browser.close();

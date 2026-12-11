@@ -159,13 +159,27 @@ project owner can remove the blacklist entry for it.
 
 ### Forgot your password
 
-Click **Lupa kata sandi** on the sign-in form, enter your email address,
-type the characters from the picture, and press **Kirim tautan**. A reset
-link is sent to that address; open it and pick a new password.
+There is no reset link and no code by e-mail: the e-mail never arrives.
+The **Kode keamanan** picture is the proof instead.
 
-The link is the only thing that leaves the server, which is deliberate: a
-code that was shown on screen would let anybody who knows an address take
-the account over.
+1. Click **Lupa kata sandi** on the sign-in form.
+2. Enter your email address.
+3. Type the five characters from the **Kode keamanan** picture.
+4. Press **Verifikasi captcha**. The screen turns into **Kata sandi baru**.
+5. Type the new password, repeat it, and press **Ganti kata sandi**.
+
+The same flow is in **Edit Profil → Ubah kata sandi → Lupa kata sandi
+lama**, except the address is already filled in for you.
+
+Two things are worth knowing:
+
+- The picture is checked on the server, and it is good for one try. A wrong
+  answer asks for a new picture.
+- After a reset, every session of that account is closed, so you sign in
+  again with the new password.
+
+The number of pictures one address may ask for is limited to five per
+hour, so the picture cannot be ground down by a script.
 
 ### Signing out
 

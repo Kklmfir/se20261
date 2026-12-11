@@ -180,6 +180,8 @@ Do not:
 - Put the captcha answer in the browser, or render it as text instead of shapes
 - Bring back the e-mail verification code: Supabase's SMTP only reaches
   project team members, so it never arrives for ordinary users
+- Grant a SECURITY DEFINER function to `anon` without revoking PUBLIC
+- Show the reset ticket, or any secret, on screen
 - Store passwords in custom tables
 - Store verification codes in clear text
 - Trust frontend ownership checks alone
@@ -242,6 +244,27 @@ honest:
 Never delete from `public.deleted_accounts` to "let somebody back in".
 Remove the row deliberately, in the SQL editor, on purpose.
 
+### Function permissions
+
+Postgres grants EXECUTE on a new function to PUBLIC. A `grant` statement
+only adds rights; it never takes any away. So a SECURITY DEFINER function
+is reachable by the anon key unless it is revoked, and a grant to `anon`
+is a deliberate decision that has to be written down.
+
+Two rules:
+
+- Every function that is not on the list of client-callable RPCs gets
+  `revoke execute on function ... from public, anon, authenticated;`.
+  The list is the `grant execute` block at the end of [schema.sql](schema.sql).
+- A function that hands out a secret, or accepts one, is never callable by
+  `anon`. `issue_auth_code()` returned a verification code in clear text
+  and `reset_my_password()` accepted one: together, with the anon key
+  alone, they were enough to take over any account in the project. Both
+  are revoked now, and the picture captcha replaced them.
+
+When a new RPC is added, decide who may call it, then write both the
+`grant` and the `revoke`.
+
 ### Password fields
 
 Use `LMC.ui.PasswordField` for every password box. It hides the text by
@@ -254,6 +277,26 @@ The picture guards every screen that touches an account: sign in, sign
 up, forgot password, and the first password of a Google-only account.
 None of them asks for a six-digit code. The Google session already
 proves who the user is, so that screen only needs the picture.
+
+For a password reset the picture is checked by the server, not by the
+client: `public.begin_password_reset()` takes the challenge id and the
+answer and verifies them itself. The client must not call
+`captcha_verify()` first, because that spends the challenge and the
+server would find nothing left to check. The function hands out a
+*ticket* instead of a code: the ticket names the address, lives ten
+minutes and works once. `public.finish_password_reset()` spends it and
+writes the new password.
+
+A reset closes every session of that account. A ticket is the only thing
+that proves the picture was solved, so it never appears on screen.
+
+### Changing a password
+
+`public.change_my_password()` keeps the session that made the request and
+drops the others. The session id comes from the JWT claims
+(`current_setting('request.jwt.claims') ->> 'session_id'`); the column
+`auth.sessions.session_id` does not exist in this project, and reading it
+fails every password change with SQLSTATE 42703.
 
 
 The sign-in and sign-up forms are guarded by `public.captcha_new()` and

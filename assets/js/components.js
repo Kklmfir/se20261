@@ -1205,7 +1205,8 @@
        up      username + email + pw + picture -> session
        google  first time: no password   -> picture -> set password
                returning: signed in already -> session
-       forgot  email + picture            -> reset link by e-mail
+       forgot  email + picture            -> ticket
+       reset   new password (after picture) -> session
        set     new password (Google-first) -> session
        newpass new password (recovery link) -> session
      ============================================================ */
@@ -1215,21 +1216,15 @@
     var [screen, setScreen] = useState(seed && seed.screen ? seed.screen : "in");
     var [email, setEmail] = useState(seed && seed.email ? seed.email : "");
     var [password, setPassword] = useState("");
+    var [passwordRepeat, setPasswordRepeat] = useState("");
     var [username, setUsername] = useState("");
-    var [code, setCode] = useState("");
+    /* The ticket is the receipt of a solved picture: it buys a new
+       password once. Nothing is shown on screen. */
+    var [ticket, setTicket] = useState("");
     var [busy, setBusy] = useState(false);
     var [error, setError] = useState("");
     var [notice, setNotice] = useState("");
-    /* In demo mode the code is returned by the API instead of mailed, so we
-       can show it. In production this stays empty and the email is real. */
-    var [demoCode, setDemoCode] = useState("");
-
-    /* The code box is only left for the two flows that still use a code:
-       the demo reset and the Google first-password step. */
-    var isCodeScreen = screen === "reset";
     var isSignup = screen === "up";
-    /* True while the code screen belongs to a registration (purpose "signup")
-       rather than a sign-in (purpose "signin"). */
     /* Which providers the project has enabled. Google is hidden until it is
        actually on, so nobody meets "Unsupported provider". Re-checked every
        time the modal opens, because the owner may flip it on in the
@@ -1303,14 +1298,22 @@
       return function () { document.removeEventListener("keydown", onKey); };
     }, [props.onClose]);
 
-    function clearMsg() { setError(""); setNotice(""); setDemoCode(""); }
+    function clearMsg() { setError(""); setNotice(""); }
 
     /* The API hands back a code for the captcha errors; the wording lives
        in the translation file so it follows the language of the page. */
     function authError(res) {
-      if (res && res.error && res.error.code === "captcha_wrong") return t("auth.captcha.wrong");
-      if (res && res.error && res.error.code === "captcha_required") return t("auth.captcha.required");
-      if (res && res.error && res.error.code === "captcha_failed") return t("auth.captcha.failed");
+      var code = res && res.error && res.error.code;
+      if (code === "captcha_wrong") return t("auth.captcha.wrong");
+      if (code === "captcha_required") return t("auth.captcha.required");
+      if (code === "captcha_failed") return t("auth.captcha.failed");
+      if (code === "captcha_expired") return t("auth.captcha.expired");
+      if (code === "no_account") return t("auth.error.no_account");
+      if (code === "account_deleted") return t("auth.error.account_deleted");
+      if (code === "too_many") return t("auth.error.too_many");
+      if (code === "ticket_invalid") return t("auth.error.ticket_invalid");
+      if (code === "wrong_password") return t("auth.error.wrong_password");
+      if (code === "weak_password") return t("auth.error.weak_password");
       return (res && res.error && res.error.message) || t("toast.error");
     }
 
@@ -1323,8 +1326,9 @@
 
     function go(next) {
       clearMsg();
-      setCode("");
       setPassword("");
+      setPasswordRepeat("");
+      if (next !== "reset") setTicket("");
       spendCaptcha();
       setScreen(next);
     }
@@ -1396,36 +1400,37 @@
           return;
         }
 
-        /* ---- forgot: ask for a reset link ---- */
+        /* ---- forgot: e-mail + picture -> ticket ---- */
         if (screen === "forgot") {
           if (!capAnswer.trim()) { setError(t("auth.captcha.required")); return; }
-          var rp = await LMC.api.auth.requestPasswordReset(email, {
+          var rp = await LMC.api.auth.beginPasswordReset(email, {
             challenge: challenge,
             answer: capAnswer,
           });
           if (rp.error) {
-            setError(rp.error.message || t("toast.error"));
+            setError(authError(rp));
             refreshCaptcha();
             return;
           }
           spendCaptcha();
-          /* Live: the link is on its way by e-mail, nothing to show here.
-             Demo: there is no mail, so the code is shown to keep the flow
-             walkable. */
-          if (rp.data && rp.data.code) {
-            setDemoCode(rp.data.code);
-            setNotice(t("auth.reset.demo"));
-            setScreen("reset");
-            return;
-          }
-          setNotice(t("auth.forgot.sent", { email: email }));
+          setTicket(rp.data && rp.data.ticket ? rp.data.ticket : "");
+          setNotice(t("auth.reset.verified"));
+          setScreen("reset");
           return;
         }
 
-        /* ---- reset: code + new password ---- */
+        /* ---- reset: ticket + new password ---- */
         if (screen === "reset") {
-          var cp = await LMC.api.auth.confirmPasswordReset(email, code, password);
-          if (cp.error) { setError(cp.error.message || t("toast.error")); return; }
+          if (!password || password.length < 6) {
+            setError(t("auth.error.weak_password"));
+            return;
+          }
+          if (password !== passwordRepeat) {
+            setError(t("auth.reset.match"));
+            return;
+          }
+          var cp = await LMC.api.auth.finishPasswordReset(ticket, password);
+          if (cp.error) { setError(authError(cp)); return; }
           setNotice(t("auth.reset.done"));
           go("in");
           return;
@@ -1453,24 +1458,6 @@
           /* Signed in already: there is nothing left to confirm. */
           finish();
         }
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    async function resend() {
-      clearMsg();
-      setBusy(true);
-      try {
-        if (screen === "reset") {
-          var rp = await LMC.api.auth.requestPasswordReset(email, {
-            challenge: challenge,
-            answer: capAnswer,
-          });
-          if (rp.error) { setError(rp.error.message || t("toast.error")); return; }
-          setDemoCode(rp.data && rp.data.code ? rp.data.code : "");
-        }
-        setNotice(t("auth.code.resent"));
       } finally {
         setBusy(false);
       }
@@ -1513,11 +1500,7 @@
           : null}
 
         ${error ? html`<div className="form-error" role="alert">${error}</div>` : null}
-        ${notice && !demoCode ? html`<div className="form-note">${notice}</div>` : null}
-        ${demoCode
-          ? html`<div className="form-note form-note--ok">${t("auth.demo.note")}
-              <br /><strong>${t("auth.code.label")}: ${demoCode}</strong></div>`
-          : null}
+        ${notice ? html`<div className="form-note">${notice}</div>` : null}
 
         <form onSubmit=${submit}>
           ${screen === "up" ? html`<div className="field">
@@ -1560,6 +1543,21 @@
               </div>`
             : null}
 
+          ${screen === "reset"
+            ? html`<div className="field">
+                <label className="field__label" htmlFor="auth-password-repeat">
+                  ${t("auth.reset.repeat")}</label>
+                <${LMC.ui.PasswordField}
+                  t=${t}
+                  id="auth-password-repeat"
+                  value=${passwordRepeat}
+                  placeholder=${t("auth.password.ph")}
+                  minlength="6"
+                  autocomplete="new-password"
+                  onInput=${function (v) { setPasswordRepeat(v); }} />
+              </div>`
+            : null}
+
           ${screen === "in" || screen === "up" || screen === "forgot" || screen === "set"
             ? html`<${LMC.ui.CaptchaField}
                 t=${t}
@@ -1571,17 +1569,7 @@
                 busy=${capBusy} />`
             : null}
 
-          ${isCodeScreen ? html`<div className="field">
-            <label className="field__label" htmlFor="auth-code">${t("auth.code.label")}</label>
-            <input id="auth-code" className="field__input field__input--code" type="text"
-                inputMode="numeric" pattern="[0-9]*" maxlength="6" required
-                value=${code} placeholder=${t("auth.code.ph")} autocomplete="one-time-code"
-                onInput=${function (e) {
-                  setCode(e.target.value.replace(/[^0-9]/g, ""));
-                }} />
-          </div>` : null}
-
-          <button type="submit" className="btn btn--primary btn--block" disabled=${busy}
+            <button type="submit" className="btn btn--primary btn--block" disabled=${busy}
               style=${{ opacity: busy ? 0.7 : 1 }}>
             ${busy ? html`<span className="spinner"></span>` : null}
             ${busy ? t("auth.busy")
@@ -1615,13 +1603,10 @@
               </div>`
             : null}
 
-        ${isCodeScreen
+        ${screen === "reset"
           ? html`<div className="auth-foot">
-              <button type="button" className="link-btn" disabled=${busy}
-                  onClick=${resend}>${t("auth.code.resend")}</button>
-              <span className="dot-sep">·</span>
               <button type="button" className="link-btn"
-                  onClick=${function () { go("in"); }}>${t("auth.back")}</button>
+                  onClick=${function () { go("forgot"); }}>${t("auth.back")}</button>
             </div>`
           : null}
 

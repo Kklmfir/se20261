@@ -150,9 +150,25 @@ order as well. Both are idempotent, so running them twice is harmless:
    account removed from the Supabase dashboard is blocked just like one
    removed through the application. It also backfills the addresses that
    were deleted before the trigger existed.
+4. `supabase/migrations/20261213_password_flow.sql` — repairs the password
+   change (it read a column that does not exist) and adds the picture-based
+   password reset: `begin_password_reset()` and `finish_password_reset()`.
+   It also revokes the permissions on the functions that must not be
+   reachable with the anon key.
 
 To confirm the result, run the verification query at the end of
 [`supabase/migrations/20261210_live_schema_repair.sql`](supabase/migrations/20261210_live_schema_repair.sql).
+### Turning off the e-mail confirmation
+
+Supabase can ask a new account to confirm its address by e-mail before it
+may sign in. The built-in SMTP only delivers to project team members, so
+for everybody else the mail never arrives and signing up is impossible.
+
+In the dashboard: **Authentication → Sign In / Providers → Email**, turn
+**Confirm email** off, and save.
+
+With it off, the picture captcha is the only gate on a new account.
+
 ### Restoring an address that was blocked
 
 Deleting an account burns its address for good: a tombstone is written

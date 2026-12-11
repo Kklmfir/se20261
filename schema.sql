@@ -802,6 +802,8 @@ as $$
 declare
   v_uid  uuid;
   v_hash text;
+  v_sid  uuid;
+  v_keep uuid;
 begin
   v_uid := auth.uid();
   if v_uid is null then
@@ -821,11 +823,23 @@ begin
          updated_at = now()
    where id = v_uid;
 
-  -- drop every session except the current one
+  -- Keep the session that is making the request, drop the rest.
+  -- The session id lives in the JWT claims; `auth.sessions.session_id`
+  -- does not exist in this project, which is what broke this function.
+  v_sid := nullif(
+             current_setting('request.jwt.claims', true)::jsonb ->> 'session_id',
+             ''
+           )::uuid;
+
+  select s.id into v_keep
+    from auth.sessions s
+   where s.user_id = v_uid
+   order by s.created_at desc
+   limit 1;
+
   delete from auth.sessions
    where user_id = v_uid
-     and id <> (select session_id from auth.sessions
-                 where user_id = v_uid order by created_at desc limit 1);
+     and id <> coalesce(v_sid, v_keep);
 
   return jsonb_build_object('changed', true);
 end;
@@ -1068,12 +1082,221 @@ create trigger trg_block_burned_email
 
 
 
+-- ------------------------------------------------------------
+-- Password reset tickets
+-- ------------------------------------------------------------
+-- A ticket is the receipt of a solved picture. It names an address,
+-- lives ten minutes and can be spent once. The picture is checked on
+-- the server, so the check cannot be skipped by calling the function
+-- directly.
+
+create table if not exists public.reset_tickets (
+  id         uuid primary key default gen_random_uuid(),
+  email      text        not null,
+  ip         text,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+
+create index if not exists idx_reset_tickets_email
+  on public.reset_tickets (email);
+
+create index if not exists idx_reset_tickets_ip
+  on public.reset_tickets (ip);
+
+alter table public.reset_tickets enable row level security;
+-- No client policy: the anon key can neither read nor write tickets.
+
+
+/**
+ * Address + solved picture -> ticket.
+ * The picture is verified here and the challenge is spent.
+ */
+create or replace function public.begin_password_reset(
+  p_email      text,
+  p_captcha_id uuid,
+  p_answer     text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_hash     text;
+  v_attempts integer;
+  v_expires  timestamptz;
+  v_ticket   uuid;
+  v_count    integer;
+  v_ip       text;
+begin
+  if p_email is null or length(trim(p_email)) = 0 then
+    raise exception 'NO_EMAIL' using errcode = '22023';
+  end if;
+
+  if p_captcha_id is null or p_answer is null or length(trim(p_answer)) = 0 then
+    raise exception 'CAPTCHA_REQUIRED' using errcode = '22023';
+  end if;
+
+  select c.code_hash, c.attempts, c.expires_at
+    into v_hash, v_attempts, v_expires
+    from public.captcha_challenges c
+   where c.id = p_captcha_id
+     for update;
+
+  if not found then
+    raise exception 'CAPTCHA_INVALID' using errcode = '22023';
+  end if;
+
+  if v_expires < now() or v_attempts >= 5 then
+    delete from public.captcha_challenges where id = p_captcha_id;
+    raise exception 'CAPTCHA_INVALID' using errcode = '22023';
+  end if;
+
+  if v_hash <> crypt(upper(trim(p_answer)), v_hash) then
+    update public.captcha_challenges set attempts = attempts + 1 where id = p_captcha_id;
+    raise exception 'CAPTCHA_WRONG' using errcode = '22023';
+  end if;
+
+  delete from public.captcha_challenges where id = p_captcha_id;
+
+  -- A burned address stays burned.
+  if exists (select 1 from public.deleted_accounts d
+              where lower(d.email) = lower(trim(p_email))) then
+    raise exception 'ACCOUNT_DELETED' using errcode = '22023';
+  end if;
+
+  if not exists (select 1 from auth.users a
+                  where lower(a.email) = lower(trim(p_email))) then
+    raise exception 'NO_ACCOUNT' using errcode = '22023';
+  end if;
+
+  -- Five tickets per address per hour, and twenty per address+IP. The
+  -- picture is the only thing standing between a known address and a new
+  -- password, so the number of pictures one place may ask for is capped.
+  select count(*) into v_count
+    from public.reset_tickets
+   where email = lower(trim(p_email))
+     and created_at > now() - interval '1 hour';
+
+  if v_count >= 5 then
+    raise exception 'TOO_MANY_RESETS' using errcode = '22023';
+  end if;
+
+  v_ip := nullif(
+            coalesce(
+              current_setting('request.headers', true)::jsonb ->> 'x-forwarded-for',
+              current_setting('request.headers', true)::jsonb ->> 'x-real-ip'
+            ),
+            ''
+          );
+  v_ip := split_part(coalesce(v_ip, ''), ',', 1);
+
+  if v_ip <> '' then
+    select count(*) into v_count
+      from public.reset_tickets
+     where ip = v_ip
+       and created_at > now() - interval '1 hour';
+
+    if v_count >= 20 then
+      raise exception 'TOO_MANY_RESETS' using errcode = '22023';
+    end if;
+  end if;
+
+  delete from public.reset_tickets where expires_at < now();
+
+  v_ticket := gen_random_uuid();
+  insert into public.reset_tickets (id, email, ip, expires_at)
+  values (v_ticket, lower(trim(p_email)), v_ip, now() + interval '10 minutes');
+
+  return jsonb_build_object('ticket', v_ticket, 'expires_in', 600);
+end;
+$$;
+
+
+/**
+ * Ticket -> new password.
+ */
+create or replace function public.finish_password_reset(
+  p_ticket uuid,
+  p_new    text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_email text;
+  v_uid   uuid;
+begin
+  if p_ticket is null then
+    raise exception 'NO_TICKET' using errcode = '22023';
+  end if;
+  if length(coalesce(p_new, '')) < 6 then
+    raise exception 'WEAK_PASSWORD' using errcode = '22023';
+  end if;
+
+  select t.email into v_email
+    from public.reset_tickets t
+   where t.id = p_ticket
+     for update;
+
+  if not found then
+    raise exception 'BAD_TICKET' using errcode = '22023';
+  end if;
+
+  if (select t.expires_at from public.reset_tickets t where t.id = p_ticket) < now() then
+    delete from public.reset_tickets where id = p_ticket;
+    raise exception 'BAD_TICKET' using errcode = '22023';
+  end if;
+
+  delete from public.reset_tickets where id = p_ticket;
+
+  select a.id into v_uid
+    from auth.users a
+   where lower(a.email) = v_email;
+
+  if v_uid is null then
+    raise exception 'NO_ACCOUNT' using errcode = '22023';
+  end if;
+
+  update auth.users
+     set encrypted_password = crypt(p_new, gen_salt('bf', 10)),
+         updated_at = now(),
+         email_confirmed_at = coalesce(email_confirmed_at, now())
+   where id = v_uid;
+
+  -- The password is new, so the old sessions are worth nothing.
+  delete from auth.sessions where user_id = v_uid;
+
+  return jsonb_build_object('reset', true);
+end;
+$$;
+
+
 grant execute on function public.email_is_deleted(text)              to anon, authenticated;
 grant execute on function public.delete_my_account(text)             to authenticated;
 grant execute on function public.change_my_password(text, text)      to authenticated;
-grant execute on function public.reset_my_password(text, text, text) to anon, authenticated;
+-- The e-mail code machinery is not used by the application any more: the
+-- picture captcha took its place. Postgres grants EXECUTE on a new
+-- function to PUBLIC, so these three were reachable with the anon key.
+-- issue_auth_code() hands out a code in clear text and reset_my_password()
+-- accepts one: together they were enough to take over any account.
+revoke execute on function public.issue_auth_code(text, text)          from public, anon, authenticated;
+revoke execute on function public.verify_auth_code(text, text, text)    from public, anon, authenticated;
+revoke execute on function public.reset_my_password(text, text, text)    from public, anon, authenticated;
+revoke execute on function public.has_password(uuid)                    from public, anon;
+revoke execute on function public.is_admin()                            from public, anon;
+revoke execute on function public.notify_recipe_activity()              from public, anon, authenticated;
+revoke execute on function public.bump_recipe_counter()                 from public, anon, authenticated;
+revoke execute on function public.handle_new_user()                     from public, anon, authenticated;
+revoke execute on function public.tombstone_deleted_user()              from public, anon, authenticated;
+revoke execute on function public.block_burned_email()                  from public, anon, authenticated;
 grant execute on function public.captcha_new()                to anon, authenticated;
 grant execute on function public.captcha_verify(uuid, text)   to anon, authenticated;
+grant execute on function public.begin_password_reset(text, uuid, text)   to anon, authenticated;
+grant execute on function public.finish_password_reset(uuid, text)         to anon, authenticated;
 
 /* Does this account have a password yet? Google-first accounts do not,
    so the UI can offer "set a password" instead of "change password". */

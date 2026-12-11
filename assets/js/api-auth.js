@@ -13,7 +13,7 @@
    Flow summary
      register       captcha -> account -> session
      sign in        captcha -> password -> session
-     forgot         captcha -> reset link by e-mail -> new password
+     forgot         captcha -> ticket -> new password
      change         current password -> new password
                     (forgotten -> the forgot flow)
      delete         password -> tombstone + orphan public content
@@ -167,6 +167,32 @@
       return { error: { message: "captcha", code: "captcha_wrong" } };
     }
     return { error: null };
+  }
+
+  /* Postgres raises exceptions by name. The page needs something a
+     person can act on, and the interface translates by code. */
+  var ERROR_CODES = {
+    INVALID_PASSWORD: { code: "wrong_password", message: "The current password is incorrect." },
+    WEAK_PASSWORD: { code: "weak_password", message: "Password must be at least 6 characters." },
+    NOT_AUTHENTICATED: { code: "not_authenticated", message: "Sign in again to continue." },
+    CAPTCHA_WRONG: { code: "captcha_wrong", message: "That code does not match the picture." },
+    CAPTCHA_INVALID: { code: "captcha_expired", message: "The picture is no longer valid. Draw a new one." },
+    CAPTCHA_REQUIRED: { code: "captcha_required", message: "Solve the picture first." },
+    ACCOUNT_DELETED: { code: "account_deleted", message: "This email belongs to a permanently deleted account." },
+    NO_ACCOUNT: { code: "no_account", message: "No account uses this email address." },
+    NO_EMAIL: { code: "no_account", message: "No account uses this email address." },
+    TOO_MANY_RESETS: { code: "too_many", message: "Too many attempts. Try again later." },
+    BAD_TICKET: { code: "ticket_invalid", message: "The reset ticket is no longer valid. Start again." },
+    NO_TICKET: { code: "ticket_invalid", message: "The reset ticket is no longer valid. Start again." },
+  };
+
+  function friendly(err) {
+    var raw = String((err && err.message) || "");
+    var name = raw.trim().toUpperCase();
+    if (ERROR_CODES[name]) {
+      return { code: ERROR_CODES[name].code, message: ERROR_CODES[name].message };
+    }
+    return { code: (err && err.code) || "error", message: raw || "Something went wrong." };
   }
 
   /* --------------------------------------------------- register */
@@ -340,37 +366,55 @@
   }
 
   /* ------------------------------------------------ forgot password */
-  async function requestPasswordReset(email, captcha) {
-    var gate = await checkCaptcha(captcha);
-    if (gate.error) return { data: null, error: gate.error };
-
-    if (db.isDemo) {
-      await delay();
-      if (engine.isEmailDeleted(email)) {
-        return {
-          error: { message: "This email belongs to a permanently deleted account." },
-        };
-      }
-      var code = await engine.issueCode(email, "reset");
-      return { data: { sent: true, code: code }, error: null };
+  /**
+   * The picture is the proof, so it takes the place of the e-mail code
+   * that never arrived: address + picture -> ticket -> new password.
+   *
+   * Live mode hands the picture to the server, which checks it there.
+   * The client must not check it first: checking spends the challenge,
+   * and the server would find nothing left to check.
+   */
+  async function beginPasswordReset(email, captcha) {
+    if (!captcha || !captcha.challenge || !captcha.answer) {
+      return { data: null, error: { message: "captcha", code: "captcha_required" } };
     }
 
-    var burned = await client.rpc("email_is_deleted", { p_email: email });
-    if (burned.data === true) {
+    if (db.isDemo) {
+      var gate = await checkCaptcha(captcha);
+      if (gate.error) return { data: null, error: gate.error };
+      await delay();
+      return engine.beginPasswordReset(email);
+    }
+
+    var res = await client.rpc("begin_password_reset", {
+      p_email: email,
+      p_captcha_id: captcha.challenge.id,
+      p_answer: captcha.answer,
+    });
+    if (res.error) return { data: null, error: friendly(res.error) };
+    return { data: res.data, error: null };
+  }
+
+  /** The ticket buys the new password. It works once and only once. */
+  async function finishPasswordReset(ticket, newPassword) {
+    if (!newPassword || String(newPassword).length < 6) {
       return {
-        error: { message: "This email belongs to a permanently deleted account." },
+        data: null,
+        error: { code: "weak_password", message: "Password must be at least 6 characters." },
       };
     }
 
-    // The reset link is the only thing that may leave the server. The code
-    // is never shown on screen: that would let anybody who knows an
-    // address take the account over.
-    var res = await client.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin + "/?reset=1",
-    });
-    if (res.error) return { data: null, error: res.error };
+    if (db.isDemo) {
+      await delay();
+      return engine.finishPasswordReset(ticket, newPassword);
+    }
 
-    return { data: { sent: true }, error: null };
+    var res = await client.rpc("finish_password_reset", {
+      p_ticket: ticket,
+      p_new: newPassword,
+    });
+    if (res.error) return { data: null, error: friendly(res.error) };
+    return { data: res.data, error: null };
   }
 
   /**
@@ -390,21 +434,6 @@
     return { data: { user: res.data ? res.data.user : null }, error: null };
   }
 
-  async function confirmPasswordReset(email, code, newPassword) {
-    if (db.isDemo) {
-      await delay();
-      return engine.resetPassword(email, code, newPassword);
-    }
-
-    var res = await client.rpc("reset_my_password", {
-      p_email: email,
-      p_code: code,
-      p_new: newPassword,
-    });
-    if (res.error) return { error: res.error };
-    return { data: { reset: true }, error: null };
-  }
-
   /* ----------------------------------------------- change password */
   async function changePassword(userId, current, next) {
     if (db.isDemo) {
@@ -416,7 +445,7 @@
       p_current: current,
       p_new: next,
     });
-    if (res.error) return { error: res.error };
+    if (res.error) return { data: null, error: friendly(res.error) };
     return { data: res.data, error: null };
   }
 
@@ -571,8 +600,8 @@
     signIn: signIn,
     signInWithGoogle: signInWithGoogle,
     setInitialPassword: setInitialPassword,
-    requestPasswordReset: requestPasswordReset,
-    confirmPasswordReset: confirmPasswordReset,
+    beginPasswordReset: beginPasswordReset,
+    finishPasswordReset: finishPasswordReset,
     setPassword: setPassword,
     changePassword: changePassword,
     hasPassword: hasPassword,
