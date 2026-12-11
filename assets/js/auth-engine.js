@@ -149,8 +149,11 @@
 
   function isTombstoned(db, email) {
     var want = String(email || "").trim().toLowerCase();
-    for (var i = 0; i < db.tombstones.length; i++) {
-      if (String(db.tombstones[i].email).toLowerCase() === want) return true;
+    /* A store written by an older version, or by a test, may not have
+       the list at all. That must not take the sign-in down. */
+    var list = db.tombstones || [];
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].email).toLowerCase() === want) return true;
     }
     return false;
   }
@@ -333,8 +336,12 @@
       write(db);
 
       if (needsPassword) {
-        var code = await api.issueCode(email, "signup");
-        return { data: { user: api.publicUser(user), needsPassword: true, code: code }, error: null };
+        /* The Google session already proves who this is, so the account
+           is signed in right away. Only the first password is missing,
+           and that step asks for the captcha picture. */
+        var fresh = api.publicUser(user);
+        api.writeSession(fresh);
+        return { data: { user: fresh, needsPassword: true, session: fresh }, error: null };
       }
 
       var pub = api.publicUser(user);
@@ -342,13 +349,14 @@
       return { data: { user: pub, needsPassword: false, session: pub }, error: null };
     },
 
-    /** Give a Google-first account a password, verified by email code. */
-    setPassword: async function (email, code, newPassword) {
+    /**
+     * Give a Google-first account its first password. The session proves
+     * who this is, so no code is involved.
+     */
+    setPassword: async function (email, newPassword) {
       if (!newPassword || String(newPassword).length < 6) {
         return { error: { message: "Password must be at least 6 characters." } };
       }
-      var ok = await api.verifyCode(email, "signup", code);
-      if (!ok) return { error: { message: "The verification code is invalid or expired." } };
 
       var db = read();
       var user = byEmail(db, email);

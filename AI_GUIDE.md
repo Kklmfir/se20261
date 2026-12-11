@@ -210,6 +210,12 @@ Never expose or generate:
 
 ### The captcha picture
 
+The picture guards every screen that touches an account: sign in, sign
+up, forgot password, and the first password of a Google-only account.
+None of them asks for a six-digit code. The Google session already
+proves who the user is, so that screen only needs the picture.
+
+
 The sign-in and sign-up forms are guarded by `public.captcha_new()` and
 `public.captcha_verify()`. Two rules come with it:
 

@@ -306,23 +306,24 @@
     }
   }
 
-  /** Give a Google-first account its first password. */
-  async function setInitialPassword(email, code, newPassword) {
+  /**
+   * Give a Google-first account its first password.
+   *
+   * The Google session already proves who this is, so the picture is the
+   * only gate. There is no code to ask for and no mail to wait for.
+   */
+  async function setInitialPassword(email, newPassword, captcha) {
+    var gate = await checkCaptcha(captcha);
+    if (gate.error) return { data: null, error: gate.error };
+
     if (db.isDemo) {
       await delay();
-      return engine.setPassword(email, code, newPassword);
+      return engine.setPassword(email, newPassword);
     }
 
-    var res = await client.rpc("reset_my_password", {
-      p_email: email,
-      p_code: code,
-      p_new: newPassword,
-    });
+    var res = await client.auth.updateUser({ password: newPassword });
     if (res.error) return { error: res.error };
-
-    var signInRes = await client.auth.signInWithPassword({ email: email, password: newPassword });
-    if (signInRes.error) return { data: { set: true }, error: null };
-    return { data: { user: signInRes.data.user, set: true }, error: null };
+    return { data: { user: res.data ? res.data.user : null, set: true }, error: null };
   }
 
   /* ------------------------------------------------ forgot password */

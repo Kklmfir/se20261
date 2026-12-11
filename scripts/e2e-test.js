@@ -86,6 +86,7 @@ async function main() {
       try { auth = JSON.parse(localStorage.getItem(AUTH_KEY) || "null"); } catch (e) {}
       if (!auth) auth = {};
       if (!Array.isArray(auth.users)) auth.users = [];
+      if (!Array.isArray(auth.tombstones)) auth.tombstones = [];
       if (!auth.users.find((u) => u.id === "demo-almer")) {
         auth.users.push({
           id: "demo-almer",
@@ -477,6 +478,34 @@ async function main() {
 
     await page.locator('button[aria-label="close"], .modal__close').first().click().catch(() => {});
     await page.waitForTimeout(400);
+
+    /* The Google-first account has no password yet. That step used to ask
+       for a six-digit code, which the server never issued, so it was a
+       dead end. It must ask for the picture instead. */
+    if (!LIVE) {
+      // The Google button lives inside the modal, so open it again.
+      await page.getByRole("button", { name: /masuk|sign in/i }).first().click();
+      await page.waitForTimeout(900);
+      const googleButton = page.getByRole("button", { name: /google/i }).first();
+      if (await googleButton.count()) {
+        await googleButton.click();
+        await page.waitForTimeout(1200);
+
+        const title = await page.locator(".modal__title").innerText().catch(() => "");
+        check("the Google account asks for a first password", /atur kata sandi|set a password/i.test(title), title);
+        check(
+          "the first-password step asks for no code",
+          (await page.locator("#auth-code").count()) === 0
+        );
+        check(
+          "the first-password step asks for the picture",
+          (await page.locator(".captcha__input").count()) === 1
+        );
+
+        await page.locator('button[aria-label="close"], .modal__close').first().click().catch(() => {});
+        await page.waitForTimeout(400);
+      }
+    }
   } else {
     check("the login button opens the sign-in form", false, "no sign-in button found");
   }

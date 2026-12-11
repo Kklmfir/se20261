@@ -138,8 +138,10 @@ picture. The picture is good for five minutes and five tries.
 4. Submit.
 
 **Lanjutkan dengan Google** appears as a separate button when the project
-has Google enabled. Accounts created that way may need to set a password
-the first time.
+has Google enabled. Accounts created that way have no password yet, so
+the first sign-in asks you to set one: type a new password and the
+characters from the **Kode keamanan** picture. There is no code to wait
+for — Google already proved who you are.
 
 ### Forgot your password
 

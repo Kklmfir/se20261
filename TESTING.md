@@ -158,6 +158,8 @@ A **fail** on any item blocks deployment.
 | 9.5 | A new picture can be drawn | Clicking "Ganti gambar" replaces the picture |
 | 9.6 | Signing in with the wrong password is refused | The message does not leak whether the account exists |
 | 9.7 | The forgot-password flow sends a link | The link arrives by e-mail |
+| 9.10 | The first Google password asks for the picture | No code field, and the picture is there |
+| 9.11 | The first Google password can be saved | The account gets a password |
 | 9.8 | Signing out works | The account menu shows a signed-out state |
 | 9.9 | A signed-out visitor can still browse | The feed and the detail pages work |
 

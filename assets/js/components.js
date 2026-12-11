@@ -1180,7 +1180,6 @@
     var isSignup = screen === "up";
     /* True while the code screen belongs to a registration (purpose "signup")
        rather than a sign-in (purpose "signin"). */
-    var [signupFlow, setSignupFlow] = useState(seed && seed.screen === "set");
     /* Which providers the project has enabled. Google is hidden until it is
        actually on, so nobody meets "Unsupported provider". Re-checked every
        time the modal opens, because the owner may flip it on in the
@@ -1203,7 +1202,7 @@
 
     /* Draw a fresh picture for every screen that asks for one. */
     useEffect(function () {
-      if (screen !== "in" && screen !== "up" && screen !== "forgot") return;
+      if (screen !== "in" && screen !== "up" && screen !== "forgot" && screen !== "set") return;
       var alive = true;
       setCapBusy(true);
       setCapError("");
@@ -1277,7 +1276,6 @@
       setCode("");
       setPassword("");
       spendCaptcha();
-      if (next === "in" || next === "up") setSignupFlow(next === "up");
       setScreen(next);
     }
 
@@ -1333,8 +1331,17 @@
 
         /* ---- Google, first time: set the initial password ---- */
         if (screen === "set") {
-          var sp = await LMC.api.auth.setInitialPassword(email, code, password);
-          if (sp.error) { setError(sp.error.message || t("toast.error")); return; }
+          if (!capAnswer.trim()) { setError(t("auth.captcha.required")); return; }
+          var sp = await LMC.api.auth.setInitialPassword(email, password, {
+            challenge: challenge,
+            answer: capAnswer,
+          });
+          if (sp.error) {
+            setError(authError(sp));
+            refreshCaptcha();
+            return;
+          }
+          spendCaptcha();
           finish();
           return;
         }
@@ -1389,15 +1396,12 @@
         var mail = g.data && g.data.email ? g.data.email : "";
         var needs = g.data && g.data.needsPassword;
         setEmail(mail);
-        setDemoCode(g.data && g.data.code ? g.data.code : "");
         if (needs) {
           setNotice(t("auth.set.sub"));
-          setSignupFlow(true); /* the Google code is a "signup" purpose code */
           setScreen("set");
         } else {
-          setSignupFlow(false);
-          setNotice(t("auth.code.sub", { email: mail }));
-          setScreen("code");
+          /* Signed in already: there is nothing left to confirm. */
+          finish();
         }
       } finally {
         setBusy(false);
@@ -1415,12 +1419,6 @@
           });
           if (rp.error) { setError(rp.error.message || t("toast.error")); return; }
           setDemoCode(rp.data && rp.data.code ? rp.data.code : "");
-        } else if (screen === "set") {
-          /* The Google first-password code has purpose "signup". */
-          var gs = await LMC.api.auth.signInWithGoogle();
-          if (gs.error) { setError(gs.error.message || t("toast.error")); return; }
-          setDemoCode(gs.data && gs.data.code ? gs.data.code : "");
-          setSignupFlow(true);
         }
         setNotice(t("auth.code.resent"));
       } finally {
@@ -1509,7 +1507,7 @@
               </div>`
             : null}
 
-          ${screen === "in" || screen === "up" || screen === "forgot"
+          ${screen === "in" || screen === "up" || screen === "forgot" || screen === "set"
             ? html`<${LMC.ui.CaptchaField}
                 t=${t}
                 challenge=${challenge}
@@ -1520,7 +1518,7 @@
                 busy=${capBusy} />`
             : null}
 
-          ${isCodeScreen || screen === "set" ? html`<div className="field">
+          ${isCodeScreen ? html`<div className="field">
             <label className="field__label" htmlFor="auth-code">${t("auth.code.label")}</label>
             <input id="auth-code" className="field__input field__input--code" type="text"
                 inputMode="numeric" pattern="[0-9]*" maxlength="6" required
@@ -1559,9 +1557,6 @@
 
           ${screen === "set"
             ? html`<div className="auth-foot">
-                <button type="button" className="link-btn" disabled=${busy}
-                    onClick=${resend}>${t("auth.code.resend")}</button>
-                <span className="dot-sep">·</span>
                 <button type="button" className="link-btn"
                     onClick=${function () { go("in"); }}>${t("auth.back")}</button>
               </div>`
