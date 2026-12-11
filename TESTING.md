@@ -160,6 +160,8 @@ A **fail** on any item blocks deployment.
 | 9.7 | The forgot-password flow sends a link | The link arrives by e-mail |
 | 9.10 | The first Google password asks for the picture | No code field, and the picture is there |
 | 9.11 | The first Google password can be saved | The account gets a password |
+| 9.12 | A password can be revealed | The eye button shows the text, and hides it again |
+| 9.13 | A password is hidden by default | The box shows dots, not the password |
 | 9.8 | Signing out works | The account menu shows a signed-out state |
 | 9.9 | A signed-out visitor can still browse | The feed and the detail pages work |
 

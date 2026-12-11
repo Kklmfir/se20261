@@ -145,9 +145,35 @@ order as well. Both are idempotent, so running them twice is harmless:
 2. `supabase/migrations/20261211_image_captcha.sql` — adds the captcha
    picture: the `captcha_glyphs` and `captcha_challenges` tables and the
    `captcha_new()` and `captcha_verify()` functions.
+3. `supabase/migrations/20261212_blacklist_guard.sql` — puts the
+   deleted-account blacklist under a trigger on `auth.users`, so an
+   account removed from the Supabase dashboard is blocked just like one
+   removed through the application. It also backfills the addresses that
+   were deleted before the trigger existed.
 
 To confirm the result, run the verification query at the end of
 [`supabase/migrations/20261210_live_schema_repair.sql`](supabase/migrations/20261210_live_schema_repair.sql).
+### Restoring an address that was blocked
+
+Deleting an account burns its address for good: a tombstone is written
+and the address can never register again. That is the point of the
+feature, but it also means an address you deleted while testing is gone
+from your reach.
+
+To give an address back, remove its tombstone in the Supabase SQL Editor:
+
+```sql
+delete from public.deleted_accounts
+ where lower(email) = lower('<the address>');
+```
+
+The address can then register again from scratch. The profile is gone;
+the recipes and comments that account left behind survive without a
+name.
+
+Run this only for an address you own, and never paste a real address
+into a file in the repository.
+
 ### Step 3 — Configure the browser
 
 1. Copy the environment template:

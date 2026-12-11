@@ -1008,6 +1008,66 @@ $$;
 
 -- ------------------------------------------------------------
 
+-- ------------------------------------------------------------
+-- The deleted-account blacklist, enforced at the source
+-- ------------------------------------------------------------
+-- delete_my_account writes the tombstone itself, but an account can
+-- also disappear from the Supabase dashboard or the SQL editor. Those
+-- deletions left no trace, so the address could be registered again.
+--
+-- Two triggers on auth.users catch every path: one remembers the
+-- deleted address, the other refuses a burned one. The second one
+-- blocks the address at the source, so even a direct call to the
+-- Supabase Auth API cannot bring a deleted account back.
+create or replace function public.tombstone_deleted_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+  if old.email is not null then
+    insert into public.deleted_accounts (email, reason)
+    values (old.email, 'account deleted')
+    on conflict (email) do nothing;
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists trg_tombstone_deleted_user on auth.users;
+create trigger trg_tombstone_deleted_user
+  after delete on auth.users
+  for each row execute function public.tombstone_deleted_user();
+
+
+
+create or replace function public.block_burned_email()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+  if new.email is not null and exists (
+    select 1
+      from public.deleted_accounts d
+     where lower(d.email) = lower(new.email)
+  ) then
+    raise exception 'EMAIL_BURNED: this email belongs to a deleted account'
+      using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_block_burned_email on auth.users;
+create trigger trg_block_burned_email
+  before insert on auth.users
+  for each row execute function public.block_burned_email();
+
+
+
 grant execute on function public.email_is_deleted(text)              to anon, authenticated;
 grant execute on function public.delete_my_account(text)             to authenticated;
 grant execute on function public.change_my_password(text, text)      to authenticated;

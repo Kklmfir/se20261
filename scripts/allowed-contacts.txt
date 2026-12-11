@@ -1,0 +1,11 @@
+# Addresses that are allowed to appear in this repository.
+#
+# One address per line, with a short reason after it. The owner of the
+# project adds a line here on purpose; nothing else may carry a real
+# e-mail address. `npm run check:secrets` fails when it finds an address
+# that is neither listed here nor an obvious placeholder.
+#
+# Format:  <address>   <reason>
+#
+# Contact address for the project, published in the README on purpose.
+keefi.firdaus@student.president.ac.id   group contact, published in README

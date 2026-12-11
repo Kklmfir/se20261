@@ -208,6 +208,46 @@ Never expose or generate:
 - Database passwords
 - hCaptcha secret keys
 
+### Credentials and contact information
+
+Nothing goes into the repository unless the owner allowed it:
+
+- A credential belongs in `.env`, which is git-ignored. The Supabase
+  browser key in `assets/js/config.js` is the one exception, and it is
+  public by design: row-level security is what restricts it. A secret
+  key (`sb_secret_`, or the legacy `service_role` JWT) is never allowed
+  anywhere in the repository.
+- A personal e-mail address belongs in `scripts/allowed-contacts.txt`,
+  with a reason beside it, and nowhere else. The address published in
+  the README is listed there.
+- Everything else uses a made-up address, like `almer.demo@lmc.test`.
+
+Run `npm run check:secrets` before committing. It scans the tracked
+files and fails when it finds a credential or an address that is neither
+allowed nor an obvious placeholder.
+
+### The deleted-account blacklist
+
+The tombstone in `public.deleted_accounts` is the only thing that stops a
+deleted address from coming back. Two triggers on `auth.users` keep it
+honest:
+
+- `after delete` writes the tombstone, so an account removed from the
+  Supabase dashboard leaves a trace just like one removed through the
+  application.
+- `before insert` refuses a burned address, so the block holds even when
+  somebody calls the Supabase Auth API directly and skips the
+  application.
+
+Never delete from `public.deleted_accounts` to "let somebody back in".
+Remove the row deliberately, in the SQL editor, on purpose.
+
+### Password fields
+
+Use `LMC.ui.PasswordField` for every password box. It hides the text by
+default and puts the reveal button inside the field, so the password is
+never left visible on screen unless the user asked for it.
+
 ### The captcha picture
 
 The picture guards every screen that touches an account: sign in, sign

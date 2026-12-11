@@ -22,6 +22,7 @@
      11. the interface is readable in Indonesian and in English
      12. the layout survives a narrow viewport
      13. the captcha picture guards the sign-in and sign-up forms
+     14. the password can be revealed and hidden again
 
    Exit code 0 means every check passed.
    ============================================================ */
@@ -461,6 +462,38 @@ async function main() {
         (await page.locator(".captcha__pic svg rect").count()) > 20
     );
     check("the captcha answer box is there", (await page.locator(".captcha__input").count()) === 1);
+
+    /* The password can be revealed, so a typo can be spotted. It starts
+       hidden and only the user can decide to look. */
+    const passwordInput = page.locator("#auth-password");
+    check("the password starts hidden", (await passwordInput.getAttribute("type")) === "password");
+    await page.locator(".field__action").first().click();
+    await page.waitForTimeout(400);
+    check("the password can be revealed", (await passwordInput.getAttribute("type")) === "text");
+    await page.locator(".field__action").first().click();
+    await page.waitForTimeout(400);
+    check("the password can be hidden again", (await passwordInput.getAttribute("type")) === "password");
+
+    /* A deleted address must stay deleted. The tombstone is checked
+       before the picture, so a burned address is refused at once. */
+    const blocked = await page.evaluate(async () => {
+      try {
+        const raw = JSON.parse(localStorage.getItem("lmc:demo-auth-v1") || "{}");
+        raw.tombstones = raw.tombstones || [];
+        raw.tombstones.push({ email: "burned@lmc.test", deleted_at: new Date().toISOString() });
+        localStorage.setItem("lmc:demo-auth-v1", JSON.stringify(raw));
+        const res = await window.LMC.api.auth.signUp(
+          "burned@lmc.test",
+          "CookNow#2026",
+          "burned",
+          { challenge: { id: "x", demo: true, answer: "ZZZZZ" }, answer: "ZZZZZ" }
+        );
+        return (res.error && res.error.message) || "";
+      } catch (e) {
+        return "ERR " + (e && e.message);
+      }
+    });
+    check("a deleted address cannot register again", /permanently deleted/i.test(blocked), blocked);
 
     // A wrong code must be refused, and a new picture must be drawn.
     // The other fields are filled in too: the browser would otherwise

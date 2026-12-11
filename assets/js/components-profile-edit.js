@@ -616,9 +616,10 @@
         ${mode === "change"
           ? html`<div className="field">
               <label className="field__label" htmlFor="pw-current">${t("profile.pw.current")}</label>
-              <input id="pw-current" className="field__input" type="password" required
-                  value=${current} autoComplete="current-password"
-                  onInput=${function (e) { setCurrent(e.target.value); }} />
+              <${LMC.ui.PasswordField}
+                  t=${t} id="pw-current" value=${current}
+                  autocomplete="current-password"
+                  onInput=${function (v) { setCurrent(v); }} />
               <button type="button" className="link-btn"
                   onClick=${function () { go("forgot"); }}>${t("auth.forgot")}</button>
             </div>`
@@ -647,16 +648,18 @@
         ${mode !== "forgot"
           ? html`<div className="field">
               <label className="field__label" htmlFor="pw-next">${t("profile.pw.new")}</label>
-              <input id="pw-next" className="field__input" type="password" required minlength="6"
-                  value=${next} autoComplete="new-password"
+              <${LMC.ui.PasswordField}
+                  t=${t} id="pw-next" value=${next} minlength="6"
+                  autocomplete="new-password"
                   placeholder=${t("auth.password.ph")}
-                  onInput=${function (e) { setNext(e.target.value); }} />
+                  onInput=${function (v) { setNext(v); }} />
             </div>
             <div className="field">
               <label className="field__label" htmlFor="pw-confirm">${t("profile.pw.confirm")}</label>
-              <input id="pw-confirm" className="field__input" type="password" required minlength="6"
-                  value=${confirm} autoComplete="new-password"
-                  onInput=${function (e) { setConfirm(e.target.value); }} />
+              <${LMC.ui.PasswordField}
+                  t=${t} id="pw-confirm" value=${confirm} minlength="6"
+                  autocomplete="new-password"
+                  onInput=${function (v) { setConfirm(v); }} />
             </div>`
           : null}
 
@@ -752,9 +755,10 @@
         ${needPassword
           ? html`<div className="field">
               <label className="field__label" htmlFor="del-password">${t("profile.pw.current")}</label>
-              <input id="del-password" className="field__input" type="password" required
-                  value=${password} autoComplete="current-password"
-                  onInput=${function (e) { setPassword(e.target.value); }} />
+              <${LMC.ui.PasswordField}
+                  t=${t} id="del-password" value=${password}
+                  autocomplete="current-password"
+                  onInput=${function (v) { setPassword(v); }} />
             </div>`
           : null}
 

@@ -175,24 +175,37 @@
    * the caller shows the code screen and then calls verifySignUp.
    */
   async function signUp(email, password, username, captcha) {
+    // A burned address is refused first: there is no point in making the
+    // user solve a picture for an account that cannot exist.
+    if (db.isDemo) {
+      if (engine.isEmailDeleted(email)) {
+        return {
+          data: null,
+          error: {
+            message:
+              "This email belongs to a permanently deleted account and cannot be used again.",
+          },
+        };
+      }
+    } else {
+      var burned = await client.rpc("email_is_deleted", { p_email: email });
+      if (burned.data === true) {
+        return {
+          data: null,
+          error: {
+            message:
+              "This email belongs to a permanently deleted account and cannot be used again.",
+          },
+        };
+      }
+    }
+
     var gate = await checkCaptcha(captcha);
     if (gate.error) return { data: null, error: gate.error };
 
     if (db.isDemo) {
       await delay();
       return engine.register(email, password, username);
-    }
-
-    // Burned address? Refuse before Supabase even tries.
-    var burned = await client.rpc("email_is_deleted", { p_email: email });
-    if (burned.data === true) {
-      return {
-        data: null,
-        error: {
-          message:
-            "This email belongs to a permanently deleted account and cannot be used again.",
-        },
-      };
     }
 
     var res = await client.auth.signUp({
@@ -248,11 +261,11 @@
     if (db.isDemo) {
       await delay();
       // Demo has no OAuth, so use a fixed Google identity to exercise the branch.
-      var demo = await engine.signInWithGoogle("almer.google@gmail.com", "almer");
+      var demo = await engine.signInWithGoogle("almer.google@lmc.test", "almer");
       if (demo.error) return demo;
       return {
         data: {
-          email: "almer.google@gmail.com",
+          email: "almer.google@lmc.test",
           user: demo.data.user,
           needsPassword: demo.data.needsPassword,
           code: demo.data.code,

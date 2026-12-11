@@ -742,6 +742,44 @@ img {
   min-width: 0;
 }
 
+/* ----------------------------------------------- password with a reveal button */
+.field__with-action {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field__input--revealable {
+  padding-right: 3rem;
+}
+
+.field__action {
+  position: absolute;
+  right: 0.25rem;
+  display: grid;
+  place-items: center;
+  /* A comfortable tap target: the eye is small, the button is not. */
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-strong);
+  cursor: pointer;
+  transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.field__action:hover {
+  color: var(--accent);
+  background: var(--accent-subtle);
+}
+
+.field__action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* --------------------------------------------------------------- captcha */
 .captcha-field {
   margin-bottom: var(--sp-3);

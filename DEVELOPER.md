@@ -60,6 +60,11 @@ Do not introduce a framework, build pipeline, router, state manager, or styling 
 | `assets/js/captcha-image.js` | The captcha picture: loads it and checks the answer |
 | `assets/js/components-captcha.js` | The captcha field: picture, input, refresh |
 
+`LMC.ui.PasswordField` is the password box with the reveal button. Use it
+instead of a bare `type="password"` input, so every password in the
+application behaves the same way: hidden by default, visible only when
+the user presses the eye.
+
 ## 4. Script Load Order
 
 Scripts are loaded explicitly in [index.html](index.html). The order is part of the architecture:

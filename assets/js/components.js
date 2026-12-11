@@ -50,6 +50,8 @@
     tag: html`<path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9-9-9Z"></path><circle cx="8" cy="8" r="1.4"></circle>`,
     utensils: html`<path d="M5 3v7a2 2 0 0 0 4 0V3M7 10v11"></path><path d="M17 3c-1.5 1.5-2 3-2 5s.5 3 2 3 2-1 2-3-.5-3.5-2-5ZM17 11v10"></path>`,
     google: html`<path d="M21 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.1a4.4 4.4 0 0 1-1.9 2.9v2.4h3.1c1.8-1.7 2.7-4.1 2.7-7.2Z" fill="currentColor" stroke="none"></path><path d="M12 21c2.4 0 4.4-.8 5.9-2.2l-3.1-2.4c-.9.6-2 .9-3.2.9-2.5 0-4.6-1.7-5.4-4H3v2.5A9 9 0 0 0 12 21Z" fill="currentColor" stroke="none" opacity=".8"></path><path d="M6.6 13.3a5.4 5.4 0 0 1 0-3.2V7.6H3a9 9 0 0 0 0 8.2l3.6-2.5Z" fill="currentColor" stroke="none" opacity=".6"></path><path d="M12 6.4c1.3 0 2.5.5 3.4 1.3l2.6-2.5A8.6 8.6 0 0 0 12 3a9 9 0 0 0-7.6 4.2l3.6 2.7A5.8 5.8 0 0 1 12 6.4Z" fill="currentColor" stroke="none"></path>`,
+    eye: html`<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle>`,
+    eyeOff: html`<path d="M3 3l18 18"></path><path d="M10.6 5.2A9.9 9.9 0 0 1 12 5c6.4 0 10 7 10 7a17.7 17.7 0 0 1-3.4 4.3"></path><path d="M6.2 6.4A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.8 9.8 0 0 0 4-.8"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path>`,
   };
 
   function Icon(props) {
@@ -1147,17 +1149,65 @@
     }}>${props.message}</div>`;
   }
 
+  /* ------------------------------------------------------- PasswordField */
+  /**
+   * A password box with a button that reveals what has been typed.
+   *
+   * The text starts hidden and only the user can decide to look at it,
+   * so a typo can be spotted without leaving the password exposed on
+   * screen. The button is a toggle: press it again to hide the text.
+   *
+   * props:
+   *   t           the translate function
+   *   id          the id of the input, for its label
+   *   value       what has been typed
+   *   onInput     called with the new text
+   *   placeholder optional
+   *   required    optional, default true
+   *   minlength   optional
+   *   autocomplete optional
+   */
+  function PasswordField(props) {
+    var [shown, setShown] = useState(false);
+    var label = shown ? props.t("password.hide") : props.t("password.show");
+
+    return html`<div className="field__with-action">
+      <input
+        id=${props.id}
+        className="field__input field__input--revealable"
+        type=${shown ? "text" : "password"}
+        required=${props.required !== false}
+        minlength=${props.minlength}
+        autocomplete=${props.autocomplete}
+        value=${props.value}
+        placeholder=${props.placeholder}
+        onInput=${function (e) { props.onInput(e.target.value); }}
+      />
+      <button
+        type="button"
+        className="field__action"
+        aria-pressed=${shown ? "true" : "false"}
+        aria-label=${label}
+        title=${label}
+        onClick=${function () { setShown(!shown); }}
+      >
+        <${Icon} name=${shown ? "eyeOff" : "eye"} size=${16} />
+      </button>
+    </div>`;
+  }
+
   /* ------------------------------------------------------------ Auth modal */
   /* ============================================================
      AuthModal — the full sign-in / sign-up / recovery flow.
 
      Screens (props.t drives every string):
-       in      email + password          -> code -> session
-       up      username + email + pw     -> code -> session
-       google  first time: no password   -> code -> set password
-               returning: password OR code -> session
-       forgot  email                      -> code -> new password
+       in      email + password + picture -> session
+       up      username + email + pw + picture -> session
+       google  first time: no password   -> picture -> set password
+               returning: signed in already -> session
+       forgot  email + picture            -> reset link by e-mail
        set     new password (Google-first) -> session
+       newpass new password (recovery link) -> session
      ============================================================ */
   function AuthModal(props) {
     var t = props.t;
@@ -1495,11 +1545,14 @@
                     : screen === "newpass" ? t("auth.newpass.title")
                     : t("auth.password")}
                 </label>
-                <input id="auth-password" className="field__input" type="password" required minlength="6"
+                <${LMC.ui.PasswordField}
+                    t=${t}
+                    id="auth-password"
                     value=${password}
-                    placeholder=${screen === "in" ? t("auth.password.ph") : t("auth.password.ph")}
+                    placeholder=${t("auth.password.ph")}
+                    minlength="6"
                     autocomplete=${screen === "in" ? "current-password" : "new-password"}
-                    onInput=${function (e) { setPassword(e.target.value); }} />
+                    onInput=${function (v) { setPassword(v); }} />
                 ${screen === "in"
                   ? html`<button type="button" className="link-btn"
                         onClick=${function () { go("forgot"); }}>${t("auth.forgot")}</button>`
@@ -1601,6 +1654,7 @@
         ProfilePanel: ProfilePanel,
     NotificationsPanel: NotificationsPanel,
     MyCommentsPanel: MyCommentsPanel,
+    PasswordField: PasswordField,
     AuthModal: AuthModal,
     Footer: Footer,
     Toast: Toast,

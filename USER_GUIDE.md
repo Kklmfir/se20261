@@ -137,11 +137,25 @@ picture. The picture is good for five minutes and five tries.
 3. Type the characters from the **Kode keamanan** picture.
 4. Submit.
 
+Next to every password box there is an eye button. The password is
+hidden by default; press the button to see what you typed, so a typo is
+easy to spot, and press it again to hide it. The same button is on the
+password page in **Edit Profil**.
+
 **Lanjutkan dengan Google** appears as a separate button when the project
 has Google enabled. Accounts created that way have no password yet, so
 the first sign-in asks you to set one: type a new password and the
 characters from the **Kode keamanan** picture. There is no code to wait
 for — Google already proved who you are.
+
+### Deleting your account
+
+Deleting an account is permanent. The address is written to a
+blacklist, so it can never register again, and the profile disappears.
+Your recipes and comments stay, but they lose your name.
+
+If you deleted an account while testing and want the address back, the
+project owner can remove the blacklist entry for it.
 
 ### Forgot your password
 

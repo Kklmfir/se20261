@@ -2,13 +2,14 @@
   "name": "let-me-cook",
   "version": "1.0.0",
   "private": true,
-  "description": "Let Me Cook — recipe sharing web application (SE20261 final project, President University)",
+  "description": "Let Me Cook \u2014 recipe sharing web application (SE20261 final project, President University)",
   "scripts": {
     "dev": "npx --yes serve . -l 5173",
     "start": "npx --yes serve . -l 5173",
     "env:build": "node scripts/build-env.js",
     "test:e2e": "node scripts/e2e-test.js",
-    "test:e2e:live": "node scripts/e2e-test.js --live"
+    "test:e2e:live": "node scripts/e2e-test.js --live",
+    "check:secrets": "node scripts/check-secrets.js"
   },
   "keywords": [
     "recipes",
