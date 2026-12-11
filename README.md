@@ -14,8 +14,8 @@ Local development is still available for contributors. Features that require aut
 
 ## Documentation
 
-- [Installation Guide](INSTALLATION.md) - step-by-step setup for demo mode and live mode
-- [User Manual](USER_GUIDE.md) - how to use the application, screen by screen
+- [User Manual - How to Install](INSTALLATION.md) - step-by-step setup for demo mode and live mode
+- [User Manual - How to Use](USER_GUIDE.md) - how to use the application, screen by screen
 - [Developer Handbook](DEVELOPER.md) - architecture, development rules, visual system, database, security, testing, deployment, and roadmap
 - [AI Development Guide](AI_GUIDE.md) - mandatory instructions for AI-assisted implementation
 - [Configuration Guide](CONFIGURATION.md) - complete Supabase configuration
@@ -152,8 +152,8 @@ Never put a Supabase secret key, legacy `service_role` key, hCaptcha secret key,
 .
 ├── index.html                  Browser entry point and script load order
 ├── README.md                   Project overview and usage
-├── INSTALLATION.md             Setup guide for demo mode and live mode
-├── USER_GUIDE.md               End-user manual
+├── INSTALLATION.md             User Manual - How to Install
+├── USER_GUIDE.md               User Manual - How to Use
 ├── DEVELOPER.md                Development and architecture handbook
 ├── AI_GUIDE.md                 Rules for AI-assisted development
 ├── CONFIGURATION.md            Supabase setup
