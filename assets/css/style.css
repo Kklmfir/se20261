@@ -1810,6 +1810,53 @@ img {
   max-width: 280px;
 }
 
+/* The photo picker: a file button next to the camera button. */
+.photo-picker {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+/* The two ways of adding a photo sit next to each other, so they get
+   the same height and the same vertical rhythm. */
+.photo-picker .upload-btn,
+.photo-picker .photo-capture .btn--sm {
+  min-height: 38px;
+}
+
+.photo-picker .upload-btn,
+.photo-picker .photo-capture {
+  margin-top: 0;
+}
+
+/* The camera preview and the shutter that takes the picture. */
+.photo-capture {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: 280px;
+}
+
+.photo-capture__live {
+  width: 100%;
+  border-radius: var(--r-sm);
+  background: #000;
+  object-fit: cover;
+}
+
+.photo-capture__hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.photo-capture__actions {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
 .video-recorder__live,
 .video-recorder__preview {
   width: 100%;

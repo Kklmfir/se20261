@@ -365,6 +365,11 @@ The database source of truth is [schema.sql](schema.sql).
 - The sidebar holds a drafts entry, right under Write Recipe. It is private to
   the owner, so the sidebar only offers it to a signed-in account
   (`counts.drafts` is `undefined` for a guest).
+- A camera capture inside the page is `PhotoCapture` in `components.js`. Do
+  not use `<input type="file" capture="...">` for it: the browser honours the
+  capture attribute on a phone only, and falls back to the file manager on a
+  desktop. The component opens `getUserMedia` itself, draws a frame onto a
+  canvas, and hands the File to `onDone`, the same way `VideoRecorder` does.
 - Account deletion preserves public recipes/comments and removes private profile data.
 - The deleted email is tombstoned.
 - Likes and bookmarks are personal.

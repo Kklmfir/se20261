@@ -501,6 +501,110 @@
       </div>`;
     }
 
+  /* ------------------------------------------------- Photo capture */
+  /**
+   * Takes a photo with the device camera and hands the resulting File to
+   * onDone. A file input with the capture attribute only opens the camera
+   * on a phone; on a desktop the browser falls back to the file manager.
+   * This component opens the camera itself, the same way the video
+   * recorder does, so the shutter works everywhere.
+   */
+  function PhotoCapture(props) {
+    var t = props.t;
+    var onDone = props.onDone || function () {};
+
+    var [busy, setBusy] = useState(false);
+    var [live, setLive] = useState(null);
+    var [err, setErr] = useState("");
+
+    var videoRef = React.useRef(null);
+    var streamRef = React.useRef(null);
+
+    function stopStream() {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(function (tr) { tr.stop(); });
+        streamRef.current = null;
+      }
+    }
+
+    useEffect(function () {
+      return function () { stopStream(); };
+    }, []);
+
+    /* The stream is attached once the video element is on the page. */
+    useEffect(function () {
+      if (live && videoRef.current) videoRef.current.srcObject = live;
+    }, [live]);
+
+    async function open() {
+      setErr("");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setErr(t("camera.unavailable"));
+        return;
+      }
+      setBusy(true);
+      try {
+        /* The back camera takes the better picture of a dish. */
+        var s = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false,
+        });
+        streamRef.current = s;
+        setLive(s);
+      } catch (e) {
+        setErr(t("camera.denied"));
+      }
+      setBusy(false);
+    }
+
+    function close() {
+      stopStream();
+      setLive(null);
+    }
+
+    function shoot() {
+      var v = videoRef.current;
+      if (!v || !v.videoWidth) { setErr(t("camera.failed")); return; }
+      var canvas = document.createElement("canvas");
+      canvas.width = v.videoWidth;
+      canvas.height = v.videoHeight;
+      canvas.getContext("2d").drawImage(v, 0, 0);
+      canvas.toBlob(function (blob) {
+        if (!blob) { setErr(t("camera.failed")); return; }
+        var file = new File([blob], "camera-" + Date.now() + ".jpg", { type: "image/jpeg" });
+        close();
+        onDone(file);
+      }, "image/jpeg", 0.92);
+    }
+
+    return html`<div className="photo-capture">
+      ${live
+        ? html`<video className="photo-capture__live" ref=${videoRef}
+              autoPlay muted playsInline></video>`
+        : null}
+
+      ${err ? html`<div className="form-error" role="alert">${err}</div>` : null}
+
+      <div className="photo-capture__actions">
+        ${live
+          ? html`<button type="button" className="btn btn--primary btn--sm" onClick=${shoot}>
+                <${Icon} name="camera" size=${14} /> ${t("camera.shot")}
+              </button>
+              <button type="button" className="btn btn--outline btn--sm" onClick=${close}>
+                ${t("write.action.cancel")}
+              </button>`
+          : html`<button type="button" className="btn btn--outline btn--sm"
+                disabled=${busy} onClick=${open}>
+              <${Icon} name="camera" size=${14} /> ${t("camera.open")}
+            </button>`}
+      </div>
+
+      ${live
+        ? null
+        : html`<p className="photo-capture__hint">${t("camera.hint")}</p>`}
+    </div>`;
+  }
+
   /* -------------------------------------------------------- Write form */
   /* The categories a recipe can be filed under. Kept in one place so the
      write form and the category tiles agree on the same vocabulary. */
@@ -624,6 +728,13 @@
 
     async function pickFile(e) {
       var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      await usePhotoFile(f);
+    }
+
+    /* A photo can come from the file manager or straight from the
+       camera; both end up here. */
+    async function usePhotoFile(f) {
       if (!f) return;
       setErr("");
       try {
@@ -797,28 +908,29 @@
         </div>
 
         <div className="field">
-                  <label className="upload-btn">
-                    <${Icon} name="camera" size=${14} />
-                    ${t("comments.attach")}
-                    <input ref=${inputRef} type="file" accept="image/*" hidden onChange=${pickFile} />
-                  </label>
-                  <label className="upload-btn">
-                              <${Icon} name="camera" size=${14} />
-                              ${t("write.camera")}
-                              <input type="file" accept="image/*" capture="user" hidden
-                                  onChange=${pickFile} />
-                            </label>
-                  ${preview ? html`<div className="composer__preview">
-                    <img src=${preview} alt="recipe preview" />
-                    <button type="button" className="composer__preview-remove" aria-label=${t("write.action.cancel")}
-                        onClick=${function () {
-                          setPreview(null); setFile(null);
-                          if (inputRef.current) inputRef.current.value = "";
-                        }}><${Icon} name="close" size=${12} /></button>
-                  </div>` : null}
-                </div>
+          <label className="field__label">${t("write.field.photo")}</label>
+          <p className="panel__hint">${t("write.field.photo.hint")}</p>
+          <div className="photo-picker">
+            <label className="upload-btn">
+              <${Icon} name="plus" size=${14} />
+              ${t("write.photo.upload")}
+              <input ref=${inputRef} type="file" accept="image/*" hidden onChange=${pickFile} />
+            </label>
+            <${PhotoCapture}
+              t=${t}
+              onDone=${function (f) { usePhotoFile(f); }} />
+          </div>
+          ${preview ? html`<div className="composer__preview">
+            <img src=${preview} alt="recipe preview" />
+            <button type="button" className="composer__preview-remove" aria-label=${t("write.action.cancel")}
+                onClick=${function () {
+                  setPreview(null); setFile(null);
+                  if (inputRef.current) inputRef.current.value = "";
+                }}><${Icon} name="close" size=${12} /></button>
+          </div>` : null}
+        </div>
 
-                  <div className="field">
+        <div className="field">
                     <label className="field__label">${t("write.field.video")}</label>
                     <p className="panel__hint">${t("write.field.video.hint")}</p>
                     <div style=${{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
@@ -1670,6 +1782,7 @@
     RecipeCard: RecipeCard,
     WriteRecipeForm: WriteRecipeForm,
         VideoRecorder: VideoRecorder,
+        PhotoCapture: PhotoCapture,
         ProfilePanel: ProfilePanel,
     NotificationsPanel: NotificationsPanel,
     MyCommentsPanel: MyCommentsPanel,

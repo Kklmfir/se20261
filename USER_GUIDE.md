@@ -263,6 +263,7 @@ Click **Tulis Resep** in the sidebar, or the button on the welcome banner.
 | **Deskripsi & langkah memasak** | Required. Free text |
 | **URL foto masakan** | Optional. A link to an image |
 | **Kategori** | Optional. Pick from the list or type your own |
+| **Foto Masakan** | Optional. Upload a file or take one with the camera |
 | **Bahan** | Optional. See below |
 | **Langkah memasak** | Optional. One step per line |
 | **Waktu memasak** | Minutes |
@@ -270,21 +271,26 @@ Click **Tulis Resep** in the sidebar, or the button on the welcome banner.
 
 ### 4.2 Adding a photo
 
-Two buttons sit under the photo field:
+Under **Foto Masakan** there are two ways to bring in a picture:
 
-- **Lampirkan cooksnap** opens the file manager or gallery so you can choose
-  an existing image.
-- **Kamera** opens the camera so you can take a new photo straight away.
+- **Pilih Foto** opens the file manager or gallery so you can choose an
+  existing image.
+- **Ambil dari Kamera** opens the camera inside the page, so you can take a
+  new photo straight away. A live preview of the camera appears, and you
+  press **Ambil Foto** to take the shot. **Batal** closes the camera again.
 
-The browser asks for permission the first time. Photos are resized and
-compressed before they are uploaded, so a large camera picture does not
-slow the site down. A preview appears next to the buttons. Click the small
-**×** to remove the photo again.
+The camera is opened by the page itself, not by the operating system, so it
+works the same way on a computer as on a phone. The browser asks for
+permission the first time.
+
+Photos are resized and compressed before they are uploaded, so a large
+camera picture does not slow the site down. A preview appears next to the
+buttons. Click the small **×** to remove the photo again.
 
 | Step | Action / Procedure |
 |---|---|
-| 1 | Click **Lampirkan cooksnap** or **Kamera**. |
-| 2 | Choose or take the photo. |
+| 1 | Click **Pilih Foto** or **Ambil dari Kamera**. |
+| 2 | Choose a file, or press **Ambil Foto** in front of the live preview. |
 | 3 | Check the preview, and press **×** to remove it. |
 
 ### 4.3 Adding a video

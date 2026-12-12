@@ -9,6 +9,7 @@
   var Avatar = window.LMC.ui.Avatar;
   var Icon = window.LMC.ui.Icon;
   var VideoRecorder = window.LMC.ui.VideoRecorder;
+  var PhotoCapture = window.LMC.ui.PhotoCapture;
   var useState = React.useState;
   var useEffect = React.useEffect;
 
@@ -72,6 +73,13 @@
 
     async function pickFile(e) {
       var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      await usePhotoFile(f);
+    }
+
+    /* A photo can come from the file manager or straight from the
+       camera; both end up here. */
+    async function usePhotoFile(f) {
       if (!f) return;
       setErr("");
       try {
@@ -149,12 +157,9 @@
                       <input ref=${inputRef} type="file" accept="image/*" hidden
                           onChange=${pickFile} />
                     </label>
-                    <label className="upload-btn">
-                      <${Icon} name="camera" size=${14} />
-                      ${t("write.camera")}
-                      <input type="file" accept="image/*" capture="user" hidden
-                          onChange=${pickFile} />
-                    </label>
+                    <${PhotoCapture}
+                      t=${t}
+                      onDone=${function (f) { usePhotoFile(f); }} />
                     <label className="upload-btn">
                       <${Icon} name="play" size=${14} />
                       ${t("comments.video.upload")}

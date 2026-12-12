@@ -230,9 +230,12 @@ async function main() {
     "the form has a video field",
     (await page.locator('input[type="file"][accept="video/*"]').count()) >= 1
   );
+  /* The camera is opened by the page itself, so the check looks for the
+     in-app camera rather than for a file input with the capture
+     attribute, which never opens a camera on a desktop. */
   check(
     "the form offers a camera capture for images",
-    (await page.locator('input[type="file"][accept="image/*"][capture="user"]').count()) >= 1
+    (await page.locator(".photo-picker .photo-capture").count()) >= 1
   );
 
   // add an ingredient and confirm it lands in the list
@@ -243,6 +246,23 @@ async function main() {
   await page.waitForTimeout(300);
   const ingredientEntries = await page.locator(".ingredient-editor__row").count();
   check("an ingredient can be added", ingredientEntries === 1, `${ingredientEntries} rows`);
+
+  /* The photo field offers a file picker and a camera. The camera must
+     be the in-app one: a file input with the capture attribute only
+     opens the camera on a phone, never on a desktop. */
+  {
+    const photoLabel = await page.locator(".field__label", { hasText: /Foto Masakan|Dish Photo/ }).count();
+    check("the photo field has a label", photoLabel === 1, `${photoLabel} labels`);
+
+    const captureInputs = await page.locator('input[capture]').count();
+    check("no camera file input is left", captureInputs === 0, `${captureInputs} inputs`);
+
+    const photoButtons = await page.locator(".photo-picker button").count();
+    check("the photo field offers a camera", photoButtons >= 1, `${photoButtons} buttons`);
+
+    const hint = await page.locator(".photo-capture__hint").count();
+    check("the camera explains itself", hint >= 1, `${hint} hints`);
+  }
 
   /* ---------------------------------------------------- 7. edit flow */
   section("7. Recipe editing");

@@ -18,6 +18,7 @@
   var Combobox = window.LMC.ui.Combobox;
   var Icon = window.LMC.ui.Icon;
   var Avatar = window.LMC.ui.Avatar;
+  var PhotoCapture = window.LMC.ui.PhotoCapture;
 
   var useState = React.useState;
   var useMemo = React.useMemo;
@@ -59,7 +60,6 @@
     /* Avatar: the live URL plus a busy flag while the photo is processed. */
     var [avatarUrl, setAvatarUrl] = useState(initial.avatar_url || "");
     var [avatarBusy, setAvatarBusy] = useState(false);
-    var cameraRef = useRef(null);
     var uploadRef = useRef(null);
 
     /* Links: always edit exactly 3 rows so the cap is visible, not implied.
@@ -309,11 +309,6 @@
       }
     }
 
-    function onCamera(e) {
-      var f = e.target.files && e.target.files[0];
-      pickAvatar(f);
-      e.target.value = "";
-    }
     function onUpload(e) {
       var f = e.target.files && e.target.files[0];
       pickAvatar(f);
@@ -350,11 +345,9 @@
             <${Avatar} name=${username || email || "?"} url=${avatarUrl}
                 className="profile-avatar avatar-edit__preview" />
             <div className="avatar-edit__actions">
-              <button type="button" className="btn btn--outline btn--sm"
-                  disabled=${avatarBusy}
-                  onClick=${function () { if (cameraRef.current) cameraRef.current.click(); }}>
-                <${Icon} name="camera" size=${14} /> ${t("profile.avatar.camera")}
-              </button>
+              <${PhotoCapture}
+                t=${t}
+                onDone=${function (f) { pickAvatar(f); }} />
               <button type="button" className="btn btn--outline btn--sm"
                   disabled=${avatarBusy}
                   onClick=${function () { if (uploadRef.current) uploadRef.current.click(); }}>
@@ -372,8 +365,6 @@
               <span className="field__help">${t("profile.avatar.hint")}</span>
             </div>
           </div>
-          <input ref=${cameraRef} type="file" accept="image/*" capture="user"
-              className="visually-hidden" onChange=${onCamera} />
           <input ref=${uploadRef} type="file" accept="image/*"
               className="visually-hidden" onChange=${onUpload} />
         </div>
