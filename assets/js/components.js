@@ -335,14 +335,27 @@
     return html`<article className="recipe-card">
       <div className="recipe-card__media" style=${{ cursor: "pointer" }}
            onClick=${function () { props.onOpen(r.id); }}>
-        <img className="recipe-card__img" src=${r.image_url} alt=${r.title} loading="lazy" />
+        ${r.image_url
+          ? html`<img className="recipe-card__img" src=${r.image_url} alt=${r.title} loading="lazy" />`
+          : html`<div className="recipe-card__img recipe-card__img--empty" aria-hidden="true">
+              <${Icon} name="chef" size=${28} />
+            </div>`}
         ${r.status === "draft" ? html`<span className="recipe-card__badge">${t("card.draft")}</span>` : null}
-        <button type="button" className="recipe-card__bookmark"
-            aria-label=${t("card.bookmark")} aria-pressed=${saved ? "true" : "false"}
-            title=${t("card.bookmark")}
-            onClick=${function (e) { e.stopPropagation(); props.onToggleSave(r.id); }}>
-          <${Icon} name="bookmark" size=${16} filled=${saved} />
-        </button>
+        ${props.onEdit
+          ? html`<button type="button" className="recipe-card__edit"
+              aria-label=${t("card.editDraft")} title=${t("card.editDraft")}
+              onClick=${function (e) { e.stopPropagation(); props.onEdit(r.id); }}>
+            <${Icon} name="edit" size=${15} />
+          </button>`
+          : null}
+        ${r.status === "draft"
+          ? null
+          : html`<button type="button" className="recipe-card__bookmark"
+              aria-label=${t("card.bookmark")} aria-pressed=${saved ? "true" : "false"}
+              title=${t("card.bookmark")}
+              onClick=${function (e) { e.stopPropagation(); props.onToggleSave(r.id); }}>
+            <${Icon} name="bookmark" size=${16} filled=${saved} />
+          </button>`}
       </div>
       <div className="recipe-card__body">
         <h3 className="recipe-card__title"
@@ -505,6 +518,8 @@
        pre-fills every field and submits through `props.onSave`. */
     var editing = !!props.recipe;
     var initial = props.recipe || {};
+    /* A draft that is being edited can be published or kept as a draft. */
+    var editingDraft = editing && initial.status === "draft";
 
     var [title, setTitle] = useState(initial.title || "");
     var [description, setDescription] = useState(initial.description || "");
@@ -849,12 +864,26 @@
 
         <div style=${{ display: "flex", gap: "0.6rem", marginTop: "1.4rem", flexWrap: "wrap" }}>
           ${editing
-            ? html`${[
-              html`<button key="save" type="submit" className="btn btn--primary" disabled=${busy}
-                  style=${{ opacity: busy ? 0.7 : 1 }}>
-                ${busy ? html`<span className="spinner"></span>` : html`<${Icon} name="check" size=${15} />`}
-                ${t("write.action.save")}
-              </button>`,
+            ? html`${editingDraft
+                ? [
+                  /* A draft can be published or kept as a draft. */
+                  html`<button key="publish" type="submit" className="btn btn--primary" disabled=${busy}
+                      style=${{ opacity: busy ? 0.7 : 1 }}>
+                    ${busy ? html`<span className="spinner"></span>` : html`<${Icon} name="plus" size=${15} />`}
+                    ${t("write.action.publish")}
+                  </button>`,
+                  html`<button key="draft" type="button" className="btn btn--outline" disabled=${busy}
+                      onClick=${function () { submit("draft"); }}>
+                    ${t("write.action.draft")}
+                  </button>`,
+                ]
+                : [
+                  html`<button key="save" type="submit" className="btn btn--primary" disabled=${busy}
+                      style=${{ opacity: busy ? 0.7 : 1 }}>
+                    ${busy ? html`<span className="spinner"></span>` : html`<${Icon} name="check" size=${15} />`}
+                    ${t("write.action.save")}
+                  </button>`,
+                ]}${[
               html`<button key="cancel" type="button" className="btn btn--outline" disabled=${busy}
                   onClick=${props.onCancel}>${t("write.action.cancelEdit")}</button>`,
             ]}`

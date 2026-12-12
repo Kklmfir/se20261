@@ -448,11 +448,33 @@ many you saved, and how many you liked.
 
 Under the card, the **Resep Saya** section lists the recipes you wrote, newest
 first. Click a card to open the recipe, or the bookmark mark on its picture to
-save it. Drafts are listed too, with a **Draf** mark, so you can find a recipe
-you have not published yet. When you have written nothing, the section says so
-and offers a button that opens the write form.
+save it. When you have written nothing, the section says so and offers a button
+that opens the write form.
 
-### 8.2 Editing it
+Three buttons above the list narrow it down:
+
+| Button | Shows |
+|---|---|
+| **Semua** | Every recipe you wrote |
+| **Terbit** | Only the recipes other people can see |
+| **Draf** | Only the drafts |
+
+### 8.2 Working on a draft
+
+A recipe you saved as a draft is not in the feed. Only you can see it, and it
+carries a **Draf** mark on its card.
+
+| Step | Action / Procedure |
+|---|---|
+| 1 | Open **Profil** and pick the **Draf** button above your recipes. |
+| 2 | Press the pencil button on the draft card, or click the card to open it first. |
+| 3 | Edit the recipe as usual. The editor now offers two buttons: **Publikasikan** puts the recipe in the feed for everybody to see, **Simpan sebagai draf** keeps it private. |
+| 4 | Press **Batal edit** to leave the editor without changing anything. |
+
+A draft can also be published from its own page. Open the draft, press
+**Publikasikan**, and it moves into the feed straight away.
+
+### 8.3 Editing it
 
 Click **Edit Profil**.
 
@@ -486,7 +508,7 @@ Click **Simpan perubahan** to keep your edits, or **Batal** to discard them.
 | 2 | Change the fields, the avatar, or the links (up to three). |
 | 3 | Click **Simpan perubahan**, or **Batal** to discard. |
 
-### 8.3 Deleting your account
+### 8.4 Deleting your account
 
 Open **Edit Profil** and use the delete option. Read the warning carefully:
 the account and its private data are removed permanently.

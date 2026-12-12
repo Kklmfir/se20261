@@ -87,6 +87,9 @@
     var [likeIds, setLikeIds] = useState([]);
     var [savedIds, setSavedIds] = useState([]);
     var [ownRecipes, setOwnRecipes] = useState([]);
+    /* Which of the own recipes the profile page shows: all, only the
+       published ones, or only the drafts. */
+    var [ownFilter, setOwnFilter] = useState("all");
     var [toast, setToast] = useState("");
 
     var showToast = useCallback(function (msg) {
@@ -109,8 +112,11 @@
     }, []);
 
     var loadUserCollections = useCallback(function (u) {
-      if (!u) { setLikeIds([]); setSavedIds([]); setProfile(null); setOwnRecipes([]); return; }
-      Promise.all([
+      if (!u) {
+        setLikeIds([]); setSavedIds([]); setProfile(null); setOwnRecipes([]);
+        return Promise.resolve();
+      }
+      return Promise.all([
         LMC.api.recipes.myLikes(u.id),
         LMC.api.recipes.myBookmarks(u.id),
         LMC.api.auth.getProfile(u.id),
@@ -189,11 +195,27 @@
       if (!requireUser()) return;
       var res = await LMC.api.recipes.update(id, payload);
       if (res.error) { showToast(t("toast.error")); return; }
-      showToast(t("write.toast.updated"));
+      /* A draft that was published, a draft that stayed a draft, and a
+         published recipe that was changed say different things. */
+      var wasDraft = ownRecipes.some(function (r) {
+        return String(r.id) === String(id) && r.status === "draft";
+      });
+      if (payload.status === "draft") showToast(t("write.toast.draft"));
+      else if (wasDraft) showToast(t("write.toast.published"));
+      else showToast(t("write.toast.updated"));
       await loadFeed();
-      loadUserCollections(user);
+      await loadUserCollections(user);
       navigate("detail", String(id));
-    }, [user, t, showToast, loadFeed, navigate, loadUserCollections]);
+    }, [user, t, showToast, loadFeed, navigate, loadUserCollections, ownRecipes]);
+
+    var publishRecipe = useCallback(async function (id) {
+      if (!requireUser()) return;
+      var res = await LMC.api.recipes.update(id, { status: "published" });
+      if (res.error) { showToast(t("toast.error")); return; }
+      showToast(t("write.toast.published"));
+      await loadFeed();
+      await loadUserCollections(user);
+    }, [user, t, showToast, loadFeed, loadUserCollections]);
 
     var deleteRecipe = useCallback(async function (id) {
       if (!window.confirm(t("detail.delete.confirm"))) return;
@@ -315,6 +337,27 @@
       likes: likeIds.length,
       notifications: counts.notifications,
     };
+
+    /* The own recipes, split into the three filters of the profile page. */
+    var ownFilters = useMemo(function () {
+      var drafts = ownRecipes.filter(function (r) { return r.status === "draft"; });
+      var published = ownRecipes.filter(function (r) { return r.status !== "draft"; });
+      return [
+        { id: "all", label: "profile.myRecipes.filter.all", count: ownRecipes.length },
+        { id: "published", label: "profile.myRecipes.filter.published", count: published.length },
+        { id: "draft", label: "profile.myRecipes.filter.draft", count: drafts.length },
+      ];
+    }, [ownRecipes]);
+
+    var shownOwn = useMemo(function () {
+      if (ownFilter === "draft") {
+        return ownRecipes.filter(function (r) { return r.status === "draft"; });
+      }
+      if (ownFilter === "published") {
+        return ownRecipes.filter(function (r) { return r.status !== "draft"; });
+      }
+      return ownRecipes;
+    }, [ownRecipes, ownFilter]);
 
     /* ---------------------------- views -------------------------- */
     function Grid(props) {
@@ -493,7 +536,10 @@
 
     /* --- detail --- */
     function DetailRoute() {
-      var recipe = recipes.find(function (r) { return String(r.id) === String(route.id); });
+      /* A draft is not in the feed, so the own list is searched as well. */
+      var recipe =
+        recipes.find(function (r) { return String(r.id) === String(route.id); }) ||
+        ownRecipes.find(function (r) { return String(r.id) === String(route.id); });
       if (!recipe) {
         return html`<div className="empty-state" style=${{ marginTop: "2rem" }}>
           <strong>${t("search.empty.title")}</strong>
@@ -514,6 +560,7 @@
         onToggleLike=${function () { toggleLike(recipe.id); }}
         onToggleSave=${function () { toggleSave(recipe.id); }}
         onEdit=${function () { navigate("edit", String(recipe.id)); }}
+        onPublish=${function () { publishRecipe(recipe.id); }}
         onDelete=${function () { deleteRecipe(recipe.id); }}
         onRequestAuth=${function () { setAuthOpen(true); }}
         onCommentAdded=${function () {
@@ -535,7 +582,9 @@
             user=${user} onRequestAuth=${function () { setAuthOpen(true); }} />`;
       }
       if (route.name === "edit") {
-        var target = recipes.find(function (r) { return String(r.id) === String(route.id); });
+        var target =
+          recipes.find(function (r) { return String(r.id) === String(route.id); }) ||
+          ownRecipes.find(function (r) { return String(r.id) === String(route.id); });
         if (!target) {
           return html`<div className="empty-state" style=${{ marginTop: "2rem" }}>
             <strong>${t("search.empty.title")}</strong>
@@ -590,10 +639,22 @@
           ${user ? html`<section className="profile-recipes">
             <h2 className="page__title">${t("profile.myRecipes.title")}</h2>
             <p className="page__subtitle">${t("profile.myRecipes.subtitle", { n: ownRecipes.length })}</p>
-            ${ownRecipes.length === 0
+
+            <div className="filter-row profile-recipes__filters" role="group"
+                aria-label=${t("profile.myRecipes.filterLabel")}>
+              ${ownFilters.map(function (f) {
+                return html`<button key=${f.id} type="button" className="filter-chip"
+                    aria-pressed=${ownFilter === f.id ? "true" : "false"}
+                    onClick=${function () { setOwnFilter(f.id); }}>
+                  ${t(f.label)} (${f.count})
+                </button>`;
+              })}
+            </div>
+
+            ${shownOwn.length === 0
               ? html`<div className="empty-state">
-                  <strong>${t("profile.myRecipes.empty")}</strong>
-                  <p>${t("profile.myRecipes.empty.hint")}</p>
+                  <strong>${ownFilter === "draft" ? t("profile.myRecipes.noDraft") : t("profile.myRecipes.empty")}</strong>
+                  <p>${ownFilter === "draft" ? t("profile.myRecipes.noDraft.hint") : t("profile.myRecipes.empty.hint")}</p>
                   <button type="button" className="btn btn--primary"
                       style=${{ marginTop: "1rem" }}
                       onClick=${function () { navigate("write"); }}>
@@ -601,10 +662,12 @@
                   </button>
                 </div>`
               : html`<div className="recipe-grid">
-                  ${ownRecipes.map(function (r) {
+                  ${shownOwn.map(function (r) {
+                    var isDraft = r.status === "draft";
                     return html`<${LMC.ui.RecipeCard} key=${r.id} recipe=${r} t=${t} lang=${tl.lang}
                         saved=${savedIds.indexOf(r.id) !== -1}
                         onToggleSave=${toggleSave}
+                        onEdit=${isDraft ? function (id) { navigate("edit", String(id)); } : null}
                         onOpen=${function (id) { navigate("detail", String(id)); }} />`;
                   })}
                 </div>`}

@@ -135,8 +135,9 @@
   }
 
   /**
-   * The recipes one account owns, drafts included. Used by the profile
-   * page to list what the person published.
+   * The recipes one account owns, drafts included. The read policy gives
+   * a draft only to its owner, so this list is the way the profile page
+   * reaches a recipe that is not in the feed.
    */
   async function myRecipes(userId) {
     if (db.isDemo) {

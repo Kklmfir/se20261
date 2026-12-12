@@ -338,6 +338,38 @@ async function main() {
 
   /* ------------------------------------------------ 9b. own profile */
   section("9b. Profile");
+
+  /* A draft is not in the feed, so the demo store needs one before the
+     profile page can be checked for it. */
+  if (!LIVE) {
+    await page.evaluate(() => {
+      const store = window.LMC.db.demo.store();
+      if (!store.recipes.some((r) => r.title === "E2E Draft Resep")) {
+        store.recipes.push({
+          id: 9901,
+          user_id: "demo-almer",
+          title: "E2E Draft Resep",
+          description: "Draf yang dipakai oleh pengujian otomatis.",
+          image_url: null,
+          author: "almer",
+          category: "Camilan",
+          status: "draft",
+          cook_minutes: 10,
+          servings: 1,
+          like_count: 0,
+          comment_count: 0,
+          created_at: new Date().toISOString(),
+          steps: ["Langkah pertama."],
+          ingredients: [["Gula", "1 sdt"]],
+        });
+        window.LMC.db.demo.save();
+      }
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".recipe-card, .empty-state", { timeout: 15000 });
+    await page.waitForTimeout(700);
+  }
+
   const profileNav = page.locator(".nav-item", { hasText: /^Profil$|^Profile$/ });
   if ((await profileNav.count()) > 0) {
     await profileNav.first().click();
@@ -389,6 +421,71 @@ async function main() {
         foreignAuthors === 0,
         `${foreignAuthors} foreign recipes`
       );
+
+      /* The list can be narrowed to the published recipes or to the
+         drafts. A draft is not in the feed, so this is the only place
+         the owner can find one. */
+      const filterChips = ownSection.locator(".profile-recipes__filters .filter-chip");
+      const filterCount = await filterChips.count();
+      check("the list has three filters", filterCount === 3, `${filterCount} filters`);
+
+      if (filterCount === 3) {
+        await filterChips.nth(2).click();
+        await page.waitForTimeout(400);
+        const draftCards = await ownSection.locator(".recipe-card").count();
+        const draftEmpty = await ownSection.locator(".empty-state").count();
+        check(
+          "the draft filter shows drafts or an empty state",
+          draftCards > 0 || draftEmpty > 0,
+          `${draftCards} cards, ${draftEmpty} empty state`
+        );
+
+        /* Every card in the draft filter carries the draft mark and a
+           button that opens the editor. */
+        const draftBadges = await ownSection.locator(".recipe-card__badge").count();
+        const draftEditButtons = await ownSection.locator(".recipe-card__edit").count();
+        check(
+          "a draft card is marked and can be opened in the editor",
+          draftCards === 0 || (draftBadges === draftCards && draftEditButtons === draftCards),
+          `${draftCards} cards, ${draftBadges} badges, ${draftEditButtons} edit buttons`
+        );
+
+        if (draftCards > 0) {
+          /* The editor of a draft offers both: publish it, or keep it
+             as a draft. */
+          await ownSection.locator(".recipe-card__edit").first().click();
+          await page.waitForSelector("#recipe-title", { timeout: 10000 });
+          await page.waitForTimeout(400);
+
+          const formButtons = await page.locator("form button").allInnerTexts();
+          const publishLabel = /Publikasikan|Publish/i;
+          const draftLabel = /Simpan sebagai draf|Save as draft/i;
+          check(
+            "the editor of a draft can publish it",
+            formButtons.some((b) => publishLabel.test(b)),
+            formButtons.join(" | ")
+          );
+          check(
+            "the editor of a draft can keep it as a draft",
+            formButtons.some((b) => draftLabel.test(b)),
+            formButtons.join(" | ")
+          );
+
+          /* Saving it again as a draft leaves it a draft. */
+          await page.locator("form button", { hasText: draftLabel }).first().click();
+          await page.waitForTimeout(900);
+          const stillDraft = await page.evaluate(() => {
+            const s = window.LMC.db.demo.store();
+            return s.recipes.filter((r) => r.status === "draft").length;
+          });
+          check("the recipe stays a draft after saving it again", stillDraft > 0, `${stillDraft} drafts`);
+        }
+
+        await page.locator(".nav-item", { hasText: /^Profil$|^Profile$/ }).first().click();
+        await page.waitForTimeout(600);
+        await ownSection.locator(".profile-recipes__filters .filter-chip").first().click();
+        await page.waitForTimeout(400);
+      }
     }
   } else {
     console.log("  [SKIP] the profile needs a signed-in account");

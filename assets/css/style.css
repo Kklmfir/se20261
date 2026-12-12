@@ -988,6 +988,35 @@ img {
   transform: scale(1.02);
 }
 
+/* A card without a picture shows a placeholder instead of a broken image. */
+.recipe-card__img--empty {
+  display: grid;
+  place-items: center;
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+}
+
+/* The button that opens the editor for a draft. */
+.recipe-card__edit {
+  position: absolute;
+  top: var(--sp-2);
+  right: calc(var(--sp-2) + 30px + var(--sp-2));
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-sm);
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--rule);
+  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.recipe-card__edit:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 .recipe-card__badge {
   position: absolute;
   top: var(--sp-2);
@@ -2214,6 +2243,10 @@ img {
   margin-top: var(--sp-8);
 }
 
+.profile-recipes__filters {
+  margin-bottom: var(--sp-5);
+}
+
 .profile-recipes .page__title {
   margin-bottom: var(--sp-1);
 }
@@ -2251,6 +2284,31 @@ img {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The banner on a draft, so the owner knows nobody else can see it yet. */
+.detail__draft-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  color: var(--text-strong);
+  font-size: var(--fs-sm);
+}
+
+/* A draft without a picture shows a placeholder. */
+.detail__hero-empty {
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-sunken);
+  color: var(--text-muted);
 }
 
 /* ---------------------------------------------- avatar editing */

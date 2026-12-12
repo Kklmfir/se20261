@@ -262,10 +262,18 @@
         <${Icon} name="back" size=${16} /> ${t("detail.back")}
       </button>
 
+      ${recipe.status === "draft" ? html`<div className="detail__draft-notice">
+        <${Icon} name="edit" size=${15} /> ${t("detail.draftNotice")}
+      </div>` : null}
+
       <div className="detail__hero">
               ${recipe.video_url && !recipe.image_url
                 ? html`<video src=${recipe.video_url} controls preload="metadata"></video>`
-                : html`<img src=${recipe.image_url} alt=${recipe.title} />`}
+                : recipe.image_url
+                  ? html`<img src=${recipe.image_url} alt=${recipe.title} />`
+                  : html`<div className="detail__hero-empty">
+                      <${Icon} name="chef" size=${40} />
+                    </div>`}
             </div>
             ${recipe.video_url && recipe.image_url
               ? html`<div className="detail__video">
@@ -339,8 +347,15 @@
         </button>
 
         ${isOwner ? html`${[
+          recipe.status === "draft"
+            ? html`<button key="publish" type="button" className="btn btn--primary"
+                style=${{ marginLeft: "auto" }}
+                onClick=${function () { if (props.onPublish) props.onPublish(); }}>
+              <${Icon} name="plus" size=${15} /> ${t("write.action.publish")}
+            </button>`
+            : null,
           html`<button key="edit" type="button" className="btn btn--outline"
-              style=${{ marginLeft: "auto" }}
+              style=${{ marginLeft: recipe.status === "draft" ? "0" : "auto" }}
               onClick=${function () { props.onEdit(); }}>
             <${Icon} name="edit" size=${15} /> ${t("detail.edit")}
           </button>`,
