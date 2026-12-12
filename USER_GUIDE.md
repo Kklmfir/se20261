@@ -606,7 +606,7 @@ Clear the site's local storage in the browser developer tools, or run
 By signing this document, the authorised parties confirm that the described
 procedures were checked against the running application.
 
-| Name | Project role | Position | Date | Signed |
-|---|---|---|---|---|
-|  |  |  |  |  |
+| Name | Project role | Date | Signed |
+|---|---|---|---|
+| Keefi Almer Firdaus | Full-Stack | 11 December 2026 |  |
 |  |  |  |  |  |
