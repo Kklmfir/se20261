@@ -86,6 +86,7 @@
     var [feedError, setFeedError] = useState(null);
     var [likeIds, setLikeIds] = useState([]);
     var [savedIds, setSavedIds] = useState([]);
+    var [ownRecipes, setOwnRecipes] = useState([]);
     var [toast, setToast] = useState("");
 
     var showToast = useCallback(function (msg) {
@@ -108,15 +109,17 @@
     }, []);
 
     var loadUserCollections = useCallback(function (u) {
-      if (!u) { setLikeIds([]); setSavedIds([]); setProfile(null); return; }
+      if (!u) { setLikeIds([]); setSavedIds([]); setProfile(null); setOwnRecipes([]); return; }
       Promise.all([
         LMC.api.recipes.myLikes(u.id),
         LMC.api.recipes.myBookmarks(u.id),
         LMC.api.auth.getProfile(u.id),
+        LMC.api.recipes.myRecipes(u.id),
       ]).then(function (out) {
         setLikeIds(out[0].data || []);
         setSavedIds(out[1].data || []);
         setProfile(out[2].data || u);
+        setOwnRecipes(out[3].data || []);
       });
     }, []);
 
@@ -173,12 +176,14 @@
       if (payload.status === "published") {
         showToast(t("write.toast.published"));
         await loadFeed();
+        loadUserCollections(user);
         if (res.data && res.data.id) navigate("detail", String(res.data.id));
       } else {
         showToast(t("write.toast.draft"));
+        loadUserCollections(user);
         navigate("home");
       }
-    }, [user, t, showToast, loadFeed, navigate]);
+    }, [user, t, showToast, loadFeed, navigate, loadUserCollections]);
 
     var updateRecipe = useCallback(async function (id, payload) {
       if (!requireUser()) return;
@@ -186,8 +191,9 @@
       if (res.error) { showToast(t("toast.error")); return; }
       showToast(t("write.toast.updated"));
       await loadFeed();
+      loadUserCollections(user);
       navigate("detail", String(id));
-    }, [user, t, showToast, loadFeed, navigate]);
+    }, [user, t, showToast, loadFeed, navigate, loadUserCollections]);
 
     var deleteRecipe = useCallback(async function (id) {
       if (!window.confirm(t("detail.delete.confirm"))) return;
@@ -196,7 +202,8 @@
       showToast(t("toast.deleted"));
       navigate("home");
       loadFeed();
-    }, [t, showToast, navigate, loadFeed]);
+      loadUserCollections(user);
+    }, [t, showToast, navigate, loadFeed, loadUserCollections, user]);
 
     async function signOut() {
       await LMC.api.auth.signOut();
@@ -298,6 +305,15 @@
       bookmarks: savedIds.length,
       likes: likeIds.length,
       notifications: notifications.filter(function (n) { return !n.is_read; }).length,
+    };
+
+    /* The profile page counts what the person wrote, not what the whole
+       site holds. */
+    var profileStats = {
+      recipes: ownRecipes.length,
+      bookmarks: savedIds.length,
+      likes: likeIds.length,
+      notifications: counts.notifications,
     };
 
     /* ---------------------------- views -------------------------- */
@@ -567,9 +583,33 @@
             onOpenRecipe=${function (id) { navigate("detail", String(id)); }} />`;
       }
       if (route.name === "profile") {
-        return html`<${LMC.ui.ProfilePanel} t=${t} user=${profile || user} stats=${counts}
-            onEditProfile=${function () { navigate("profile-edit"); }}
-            onAuth=${function () { setAuthOpen(true); }} onSignOut=${signOut} />`;
+        return html`<div>
+          <${LMC.ui.ProfilePanel} t=${t} user=${profile || user} stats=${profileStats}
+              onEditProfile=${function () { navigate("profile-edit"); }}
+              onAuth=${function () { setAuthOpen(true); }} onSignOut=${signOut} />
+          ${user ? html`<section className="profile-recipes">
+            <h2 className="page__title">${t("profile.myRecipes.title")}</h2>
+            <p className="page__subtitle">${t("profile.myRecipes.subtitle", { n: ownRecipes.length })}</p>
+            ${ownRecipes.length === 0
+              ? html`<div className="empty-state">
+                  <strong>${t("profile.myRecipes.empty")}</strong>
+                  <p>${t("profile.myRecipes.empty.hint")}</p>
+                  <button type="button" className="btn btn--primary"
+                      style=${{ marginTop: "1rem" }}
+                      onClick=${function () { navigate("write"); }}>
+                    <${Icon} name="plus" size=${15} /> ${t("nav.write")}
+                  </button>
+                </div>`
+              : html`<div className="recipe-grid">
+                  ${ownRecipes.map(function (r) {
+                    return html`<${LMC.ui.RecipeCard} key=${r.id} recipe=${r} t=${t} lang=${tl.lang}
+                        saved=${savedIds.indexOf(r.id) !== -1}
+                        onToggleSave=${toggleSave}
+                        onOpen=${function (id) { navigate("detail", String(id)); }} />`;
+                  })}
+                </div>`}
+          </section>` : null}
+        </div>`;
       }
       if (route.name === "profile-edit") {
         if (!user) {

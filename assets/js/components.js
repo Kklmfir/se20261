@@ -883,6 +883,8 @@
       ? [user.city, user.province].filter(Boolean).join(", ")
       : "";
 
+    /* Outbound links (max 3), shown under the bio. Each row is the
+       human label plus the clickable URL. */
     return html`<section className="panel profile-card">
       <div className="profile-head">
         <${Avatar} name=${name} url=${user ? user.avatar_url : ""}
@@ -903,8 +905,6 @@
 
       ${user && user.bio ? html`<p className="profile-bio">${user.bio}</p>` : null}
 
-      /* Outbound links (max 3), shown under the bio. Each row is the
-         human label plus the clickable URL. */
       ${user && Array.isArray(user.links) && user.links.length
         ? html`<ul className="profile-links">
             ${user.links.map(function (link, i) {

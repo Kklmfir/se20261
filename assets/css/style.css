@@ -2209,6 +2209,19 @@ img {
   gap: var(--sp-2);
 }
 
+/* The recipes the signed-in account owns, listed under the profile card. */
+.profile-recipes {
+  margin-top: var(--sp-8);
+}
+
+.profile-recipes .page__title {
+  margin-bottom: var(--sp-1);
+}
+
+.profile-recipes .page__subtitle {
+  margin-bottom: var(--sp-5);
+}
+
 .profile-links a {
   display: flex;
   align-items: baseline;

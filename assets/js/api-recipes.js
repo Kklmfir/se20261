@@ -85,6 +85,34 @@
     return { data: byRecipe, error: null };
   }
 
+  /** Turns a database row into the flat shape the UI expects. */
+  function toRecipe(row, ingredients) {
+    return {
+      id: row.id,
+      user_id: row.user_id,
+      title: row.title,
+      description: row.description,
+      image_url: row.image_url,
+      video_url: row.video_url || null,
+      status: row.status,
+      cook_minutes: row.cook_minutes,
+      servings: row.servings,
+      category: row.category || null,
+      steps: row.steps || [],
+      ingredients: (ingredients && ingredients[row.id]) || [],
+      author: row.profiles ? row.profiles.username : "—",
+      avatar_url: row.profiles ? row.profiles.avatar_url : null,
+      likes: row.like_count || 0,
+      comments: row.comment_count || 0,
+      created_at: row.created_at,
+    };
+  }
+
+  var RECIPE_FIELDS =
+    "id, title, description, image_url, video_url, status, cook_minutes, servings," +
+    " category, steps, like_count, comment_count, created_at, user_id," +
+    " profiles!recipes_user_id_fkey(username, avatar_url)";
+
   async function list() {
     if (db.isDemo) {
       await delay();
@@ -93,7 +121,7 @@
 
     var res = await client
       .from("recipes")
-      .select("id, title, description, image_url, video_url, status, cook_minutes, servings, category, steps, like_count, comment_count, created_at, user_id, profiles!recipes_user_id_fkey(username, avatar_url)")
+      .select(RECIPE_FIELDS)
       .eq("status", "published")
       .order("created_at", { ascending: false })
       .limit(60);
@@ -103,29 +131,43 @@
     var rows = res.data || [];
     var ing = await loadIngredients(rows.map(function (r) { return r.id; }));
 
-    var data = rows.map(function (row) {
-      return {
-        id: row.id,
-        user_id: row.user_id,
-        title: row.title,
-        description: row.description,
-        image_url: row.image_url,
-        video_url: row.video_url || null,
-        status: row.status,
-        cook_minutes: row.cook_minutes,
-        servings: row.servings,
-        category: row.category || null,
-        steps: row.steps || [],
-        ingredients: ing.data[row.id] || [],
-        author: row.profiles ? row.profiles.username : "—",
-        avatar_url: row.profiles ? row.profiles.avatar_url : null,
-        likes: row.like_count || 0,
-        comments: row.comment_count || 0,
-        created_at: row.created_at,
-      };
-    });
+    return { data: rows.map(function (row) { return toRecipe(row, ing.data); }), error: null };
+  }
 
-    return { data: data, error: null };
+  /**
+   * The recipes one account owns, drafts included. Used by the profile
+   * page to list what the person published.
+   */
+  async function myRecipes(userId) {
+    if (db.isDemo) {
+      await delay();
+      var s = db.demo.store();
+      var mine = s.recipes
+        .filter(function (r) { return String(r.user_id) === String(userId); })
+        .sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); })
+        .map(function (r) {
+          return Object.assign({}, r, {
+            likes: r.like_count || 0,
+            comments: r.comment_count || 0,
+            ingredients: normaliseIngredients(r.ingredients),
+          });
+        });
+      return { data: mine, error: null };
+    }
+
+    var res = await client
+      .from("recipes")
+      .select(RECIPE_FIELDS)
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(60);
+
+    if (res.error) return { data: [], error: res.error };
+
+    var rows = res.data || [];
+    var ing = await loadIngredients(rows.map(function (r) { return r.id; }));
+
+    return { data: rows.map(function (row) { return toRecipe(row, ing.data); }), error: null };
   }
 
   /* --------------------------------------------- ingredient vocabulary */
@@ -414,6 +456,7 @@
   window.LMC.api = window.LMC.api || {};
   window.LMC.api.recipes = {
     list: list,
+    myRecipes: myRecipes,
     create: create,
     update: update,
     remove: remove,
