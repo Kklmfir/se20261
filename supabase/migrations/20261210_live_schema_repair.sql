@@ -103,11 +103,16 @@ create policy "notifications own update" on public.notifications
 --    A like or a comment on somebody else's recipe notifies the
 --    author. Self-interactions are skipped.
 -- ------------------------------------------------------------
+-- The search path is the same as the one in schema.sql. The function
+-- does not call crypt(), so it does not need the extensions schema,
+-- but the two files must not disagree: a fresh database is built
+-- from schema.sql and the migrations are run on top of it, and the
+-- last statement to set the path is the one that counts.
 create or replace function public.notify_recipe_activity()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   owner_id   uuid;

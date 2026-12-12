@@ -23,6 +23,7 @@ Read enough context:
 - Relevant API wrapper
 - Demo and live implementations
 - `schema.sql` for data or permission changes
+- `supabase/seed/` for sample data
 - Existing localisation keys
 - Existing CSS variables and components
 

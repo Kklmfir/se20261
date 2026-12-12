@@ -2,9 +2,21 @@
 --  Let Me Cook — Supabase / PostgreSQL schema
 --  SE20261 final project · President University
 -- ------------------------------------------------------------
+--  This file is the database source of truth. It holds the tables,
+--  the columns, the row-level security policies, the functions,
+--  the triggers, the storage bucket, and the grants.
+--
 --  Idempotent: safe to run repeatedly in the Supabase SQL Editor.
+--  Running it on an existing database repairs it, so it replaces
+--  the migration scripts for a fresh or a drifted database.
+--
 --  Covers the draw.io ERD plus what the app actually needs:
 --  social likes, comment counts, cooksnap images, storage bucket.
+--
+--  The sample data is not in this file. It lives in supabase/seed/:
+--    seed/20261210_sample_content.sql  eight sample recipes
+--    seed/20261212_dummy_users.sql      ten sample accounts
+--  See supabase/README.md for the order to run things in.
 -- ============================================================
 
 create extension if not exists "pgcrypto";
@@ -426,6 +438,18 @@ create trigger trg_likes_count after insert or delete on public.likes
 drop trigger if exists trg_comments_count on public.comments;
 create trigger trg_comments_count after insert or delete on public.comments
   for each row execute function public.bump_recipe_counter();
+
+-- Rows created before the counter triggers existed keep a wrong count.
+-- The statement is idempotent: it only touches the rows that differ.
+update public.recipes r
+   set like_count = (
+         select count(*) from public.likes l where l.recipe_id = r.id
+       ),
+       comment_count = (
+         select count(*) from public.comments c where c.recipe_id = r.id
+       )
+ where r.like_count    <> (select count(*) from public.likes l     where l.recipe_id = r.id)
+    or r.comment_count <> (select count(*) from public.comments c where c.recipe_id = r.id);
 
 -- ------------------------------------------------------------
 -- Auto-create a profile for every new auth user
