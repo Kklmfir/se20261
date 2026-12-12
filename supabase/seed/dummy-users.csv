@@ -1,0 +1,11 @@
+﻿no,nama,email,password,negara,provinsi,kota_kabupaten,kecamatan,kode_pos,jumlah_tautan,user_id,status_profil
+1,Budi Santoso,budi.santoso@test.mail,budi.santoso-1,Indonesia,DKI Jakarta,Kota Jakarta Selatan,Mampang Prapatan,12710,0,4d8d2254-62e9-403c-bdc0-33b14c5f3d46,204
+2,Siti Aminah,siti.aminah@test.mail,siti.aminah-2,Indonesia,Jawa Barat,Kota Bandung,Ranca Bali,40973,1,81b63b4d-b897-4bbe-ad0c-f92857e06fa8,204
+3,Agus Prasetyo,agus.prasetyo@test.mail,agus.prasetyo-3,Indonesia,Jawa Timur,Kota Surabaya,Gubeng,60281,1,e7b5ab90-c352-44d6-aed4-164d39e49e2f,204
+4,Dewi Lestari,dewi.lestari@test.mail,dewi.lestari-4,Indonesia,DI Yogyakarta,Kota Yogyakarta,Gondokusuman,55221,0,dda2f25d-7e37-4730-b146-04abeb25bdd0,204
+5,Rina Kartika,rina.kartika@test.mail,rina.kartika-5,Indonesia,Bali,Kota Denpasar,Denpasar Utara,80111,2,c588d17a-13f0-46e0-89f8-b381b6996ac8,204
+6,Andi Wijaya,andi.wijaya@test.mail,andi.wijaya-6,Indonesia,Sumatera Utara,Kota Medan,Medan Amplas,20147,0,b47a125c-d70a-4bd1-89fe-796dfe757c04,204
+7,Maya Anggraini,maya.anggraini@test.mail,maya.anggraini-7,Indonesia,Jawa Tengah,Kota Semarang,Bawen,50661,1,20201bd7-449e-4d92-868d-bcbd87e8f9ce,204
+8,Rizky Firmansyah,rizky.firmansyah@test.mail,rizky.firmansyah-8,Indonesia,Sumatera Barat,Kota Padang,Padang Selatan,25211,0,cbe53b19-bfe3-4685-a513-39a101a9b236,204
+9,Fajar Nugroho,fajar.nugroho@test.mail,fajar.nugroho-9,Indonesia,Sulawesi Selatan,Kota Makassar,Manggala,90233,0,59acbde4-326a-4ad6-9b57-029c35bd4c1d,204
+10,Nadia Zahra,nadia.zahra@test.mail,nadia.zahra-10,Indonesia,Jawa Barat,Kota Depok,Sukmajaya,16411,2,4eaaf21f-a2ba-42fe-bac0-7bbf318b7e8a,204

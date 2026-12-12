@@ -156,8 +156,13 @@ content of [`schema.sql`](schema.sql), and run it.
 The file is idempotent, so running it again is safe and repairs a database
 that was created from an older version of the file.
 
-If the project already existed, run the two repair scripts in this order as
-well. Both are idempotent, so running them twice is harmless:
+`schema.sql` is self-sufficient: it creates the whole database and it also
+repairs a database that was created from an older version of the file. The
+four repair scripts below are therefore not needed to get the structure
+right — they re-apply what `schema.sql` already contains. Run them when the
+database is already in production and you want the repair applied step by
+step, or when you want the verification query at the end of one of them.
+All of them are idempotent, so running them twice is harmless:
 
 1. `supabase/migrations/20261210_live_schema_repair.sql` — adds the columns
    and the `notifications` table, and points the functions that use
@@ -178,6 +183,37 @@ well. Both are idempotent, so running them twice is harmless:
 
 To confirm the result, run the verification query at the end of
 [`supabase/migrations/20261210_live_schema_repair.sql`](supabase/migrations/20261210_live_schema_repair.sql).
+
+#### Step 3 — Fill the database with sample data (optional)
+
+The scripts in `supabase/seed/` add content you can test against. They are
+optional: the application works with an empty database, it just shows an
+empty feed.
+
+| Order | File | What it adds |
+|---|---|---|
+| 1 | [`supabase/seed/20261212_dummy_users.sql`](supabase/seed/20261212_dummy_users.sql) | Ten sample accounts with a complete biodata, so the feed has ten different authors. |
+| 2 | [`supabase/seed/20261210_sample_content.sql`](supabase/seed/20261210_sample_content.sql) | Eight sample recipes with their ingredients, comments, and likes. |
+| 3 | [`supabase/seed/20261213_dummy_activity.sql`](supabase/seed/20261213_dummy_activity.sql) | Activity for the ten sample accounts: twenty recipes of their own, forty likes, twenty comments, and twenty bookmarks. |
+
+Run the accounts first: the recipes belong to a profile, so the content
+script refuses to run while `public.profiles` is empty.
+
+The same ten accounts are listed in
+[`supabase/seed/dummy-users.csv`](supabase/seed/dummy-users.csv) for the
+report. The password of each account follows the pattern
+`<first name>.<last name>-<number>`.
+
+The full list of database files and the order to run them in is in
+[`supabase/README.md`](supabase/README.md).
+
+> **Warning — check the permissions before handing the project in.** The
+> repair scripts revoke the execution rights on the functions that must not
+> be reachable with the anon key. A database that was never given
+> `supabase/migrations/20261213_password_flow.sql` still allows the anon
+> key to ask for a password-reset code for any address, which takes over
+> that account. Confirm the revokes with the query at the end of that
+> script.
 
 #### Turning off the e-mail confirmation
 

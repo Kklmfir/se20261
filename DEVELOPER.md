@@ -53,7 +53,8 @@ Do not introduce a framework, build pipeline, router, state manager, or styling 
 | `assets/js/components-profile-edit.js` | Profile/account forms |
 | `assets/js/app.js` | Main state, views, and navigation |
 | `schema.sql` | Database source of truth |
-| `supabase/migrations/` | Focused repair and migration scripts |
+| `supabase/migrations/` | Focused repair scripts for an existing database |
+| `supabase/seed/` | Sample data: ten accounts, eight recipes |
 | `scripts/build-env.js` | Environment-to-browser configuration generator |
 | `scripts/e2e-test.js` | End-to-end functional test suite |
 | `scripts/serve.js` | Tiny static server for local testing |
@@ -322,6 +323,13 @@ For every data feature:
 The database source of truth is [schema.sql](schema.sql).
 
 - Use idempotent SQL or migrations for future schema changes.
+
+- `schema.sql` holds the structure. Sample data does not belong in it:
+  it goes into `supabase/seed/`, one script per set of data.
+
+- A repair script in `supabase/migrations/` is written for a database that
+  is already in production. `schema.sql` always gets the same change
+  first, so a fresh database never needs the script.
 
 - Every column added after a table was first created needs its own
   `alter table ... add column if not exists` statement. `create table if

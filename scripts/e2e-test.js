@@ -336,8 +336,67 @@ async function main() {
     check("comment history renders", historyItems >= 0, `${historyItems} entries`);
   }
 
+  /* ------------------------------------------------ 9b. own profile */
+  section("9b. Profile");
+  const profileNav = page.locator(".nav-item", { hasText: /^Profil$|^Profile$/ });
+  if ((await profileNav.count()) > 0) {
+    await profileNav.first().click();
+    await page.waitForSelector(".profile-card", { timeout: 10000 });
+    await page.waitForTimeout(800);
+
+    const profileText = await page.locator(".profile-card").innerText();
+    check(
+      "the profile card shows no source code",
+      !/\/\*|\*\/|\/\//.test(profileText),
+      profileText.slice(0, 60).replace(/\n/g, " | ")
+    );
+
+    const statRows = await page.locator(".profile-stats .stat__value").count();
+    check("the profile shows three statistics", statRows === 3, `${statRows} stats`);
+
+    /* The recipes the account owns are listed under the card. */
+    const ownSection = page.locator(".profile-recipes");
+    const hasOwnSection = (await ownSection.count()) > 0;
+    check("the profile lists the recipes of the account", hasOwnSection);
+
+    if (hasOwnSection) {
+      const ownTitle = await ownSection.locator(".page__title").innerText();
+      check(
+        "the list of own recipes has a heading",
+        /Resep Saya|My Recipes/i.test(ownTitle),
+        ownTitle
+      );
+
+      const ownCards = await ownSection.locator(".recipe-card").count();
+      const ownEmpty = await ownSection.locator(".empty-state").count();
+      check(
+        "the list shows the recipes or an empty state",
+        ownCards > 0 || ownEmpty > 0,
+        `${ownCards} cards, ${ownEmpty} empty state`
+      );
+
+      /* Every card in the list must belong to the signed-in account. */
+      const foreignAuthors = await page.evaluate(() => {
+        const authors = Array.from(document.querySelectorAll(".profile-recipes .recipe-card"))
+          .map((card) => card.querySelector(".recipe-card__author"))
+          .map((node) => (node ? node.textContent.trim().toLowerCase() : ""));
+        const meNode = document.querySelector(".profile-name");
+        const me = meNode ? meNode.textContent.trim().toLowerCase() : "";
+        return authors.filter((name) => name && me && name.indexOf(me) === -1).length;
+      });
+      check(
+        "every listed recipe belongs to the account",
+        foreignAuthors === 0,
+        `${foreignAuthors} foreign recipes`
+      );
+    }
+  } else {
+    console.log("  [SKIP] the profile needs a signed-in account");
+  }
+
   /* ------------------------------------------------ 10. theme + lang */
   section("10. Theme and language");
+
   // Theme and language live in the settings popover next to the top bar.
   await page.locator(".settings-wrap .icon-btn").click();
   await page.waitForSelector(".settings-panel", { timeout: 10000 });

@@ -65,6 +65,7 @@ const PLACEHOLDER_DOMAINS = new Set([
   "example.org",
   "email.com",
   "test",
+  "test.mail",
   "localhost",
   "domain.com",
   "your-project-ref.supabase.co",

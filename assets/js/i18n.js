@@ -209,6 +209,11 @@
       "profile.action.edit": "Ubah Profil",
       "profile.guest": "Tamu",
       "profile.guest.note": "Masuk untuk menulis resep, menyimpan, dan memberi komentar.",
+      "profile.myRecipes.title": "Resep Saya",
+      "profile.myRecipes.subtitle": "{n} resep yang kamu tulis",
+      "profile.myRecipes.empty": "Kamu belum menulis resep apa pun.",
+      "profile.myRecipes.empty.hint": "Klik Tulis Resep untuk memposting yang pertama.",
+      "profile.myRecipes.signinRequired": "Masuk untuk melihat resepmu.",
 
       "auth.signin": "Masuk",
       "auth.signup": "Daftar",
@@ -555,6 +560,11 @@
       "profile.action.edit": "Edit Profile",
       "profile.guest": "Guest",
       "profile.guest.note": "Sign in to write recipes, save them, and leave comments.",
+      "profile.myRecipes.title": "My Recipes",
+      "profile.myRecipes.subtitle": "{n} recipes you wrote",
+      "profile.myRecipes.empty": "You have not written any recipe yet.",
+      "profile.myRecipes.empty.hint": "Click Write Recipe to post your first one.",
+      "profile.myRecipes.signinRequired": "Sign in to see your recipes.",
 
       "auth.signin": "Sign In",
       "auth.signup": "Sign Up",

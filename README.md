@@ -112,15 +112,17 @@ Demo mode uses local sample recipes and `localStorage`. Clear the site's local s
 1. Create a Supabase project.
 2. Open the Supabase SQL Editor.
 3. Run the complete [schema.sql](schema.sql) file.
-4. Copy [.env.example](.env.example) to `.env`.
-5. Add the project URL and a public publishable or legacy anon key.
-6. Generate the browser configuration:
+4. Optional: run the seed scripts in [supabase/seed/](supabase/seed/) to fill
+   the database with ten sample accounts and eight sample recipes.
+5. Copy [.env.example](.env.example) to `.env`.
+6. Add the project URL and a public publishable or legacy anon key.
+7. Generate the browser configuration:
 
 ```bash
 npm run env:build
 ```
 
-7. Start the application:
+8. Start the application:
 
 ```bash
 npm run dev
@@ -166,8 +168,18 @@ Never put a Supabase secret key, legacy `service_role` key, hCaptcha secret key,
 │   ├── enable-provider.js      Supabase provider configuration helper
 │   ├── verify-google.js        Google OAuth verification helper
 │   └── e2e-test.js             End-to-end functional test suite
-├── supabase/migrations/
-│   └── 20261210_live_schema_repair.sql  Live database repair
+├── supabase/
+│   ├── README.md                Database files and the order to run them in
+│   ├── migrations/              Repair scripts for an existing database
+│   │   ├── 20261210_live_schema_repair.sql
+│   │   ├── 20261211_image_captcha.sql
+│   │   ├── 20261212_blacklist_guard.sql
+│   │   └── 20261213_password_flow.sql
+│   └── seed/                    Sample data
+│       ├── 20261210_sample_content.sql  Eight sample recipes
+│       ├── 20261212_dummy_users.sql      Ten sample accounts
+│       ├── 20261213_dummy_activity.sql   Activity for the ten accounts
+│       └── dummy-users.csv               The accounts as a spreadsheet
 └── assets/
     ├── css/style.css           Design system and all component styles
     └── js/

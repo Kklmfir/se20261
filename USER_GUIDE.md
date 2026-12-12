@@ -446,6 +446,12 @@ Click **Profil** in the sidebar. You see your avatar, your name, your bio,
 your location, and three statistics: how many recipes you published, how
 many you saved, and how many you liked.
 
+Under the card, the **Resep Saya** section lists the recipes you wrote, newest
+first. Click a card to open the recipe, or the bookmark mark on its picture to
+save it. Drafts are listed too, with a **Draf** mark, so you can find a recipe
+you have not published yet. When you have written nothing, the section says so
+and offers a button that opens the write form.
+
 ### 8.2 Editing it
 
 Click **Edit Profil**.
