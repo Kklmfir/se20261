@@ -1,6 +1,6 @@
-# Installation Guide — Let Me Cook
+# User Manual - How to Install
 
-SE20261 final project · President University
+*Let Me Cook* — SE20261 final project · President University
 
 This guide takes a fresh machine from nothing to a running copy of
 *Let Me Cook*. It covers both operating modes:
@@ -13,6 +13,28 @@ This guide takes a fresh machine from nothing to a running copy of
 Choose demo mode if you only want to look at the application or work on
 the interface. Choose live mode if you need real accounts, real data, or
 deployment.
+
+## Document control
+
+| Version | Date | Author | Description |
+|---|---|---|---|
+| 1.0 | 11 December 2026 | Keefi Almer Firdaus | First release for the final project |
+
+| Document distribution | Copies | Description |
+|---|---|---|
+| Course group archive | 1 set | Working copy for the team |
+| Lecturer review | 1 set | Review copy for the final assessment |
+
+## Table of contents
+
+1. [Requirements](#1-requirements)
+2. [Get the source code](#2-get-the-source-code)
+3. [Demo mode](#3-demo-mode)
+4. [Live mode](#4-live-mode)
+5. [Verify the installation](#5-verify-the-installation)
+6. [Deployment](#6-deployment)
+7. [Troubleshooting](#7-troubleshooting)
+8. [Related documents](#8-related-documents)
 
 ---
 
@@ -29,14 +51,11 @@ Node.js is **not** required if you only open `index.html` directly in a
 browser. It is required for `npm run env:build` and for the local
 development server.
 
-Check your Node.js version:
-
-```bash
-node --version
-```
-
-If the command is not found, install Node.js from <https://nodejs.org>
-and restart your terminal.
+| Step | Action / Procedure |
+|---|---|
+| 1 | Check your Node.js version with `node --version`. |
+| 2 | If the command is not found, install Node.js from <https://nodejs.org> and restart your terminal. |
+| 3 | Confirm the version is 18 or newer. |
 
 ---
 
@@ -47,12 +66,18 @@ git clone https://github.com/Kklmfir/se20261.git
 cd se20261
 ```
 
-The repository contains no `node_modules` and no build output. There is
-no dependency to install for the application itself: React, htm, and the
+The repository contains no `node_modules` and no build output. There is no
+dependency to install for the application itself: React, htm, and the
 Supabase JavaScript SDK are loaded from a CDN at runtime.
 
-The only npm dependency in `package.json` is the Vercel Analytics
-snippet, and it is optional.
+The only npm dependency in `package.json` is the Vercel Analytics snippet,
+and it is optional.
+
+| Step | Action / Procedure |
+|---|---|
+| 1 | Clone the repository with `git clone`. |
+| 2 | Enter the folder with `cd se20261`. |
+| 3 | Do not run `npm install` for the app to work; only the optional analytics package is declared. |
 
 ---
 
@@ -60,38 +85,34 @@ snippet, and it is optional.
 
 Demo mode needs no configuration at all.
 
-### Option A — development server (recommended)
+### 3.1 Option A — development server (recommended)
 
-```bash
-npm run dev
-```
+| Step | Action / Procedure |
+|---|---|
+| 1 | Run `npm run dev` in the project folder. |
+| 2 | Open `http://localhost:5173` in your browser. |
 
-The script serves the repository on `http://localhost:5173`. Open that
-address in your browser.
+The script serves the repository on `http://localhost:5173`. `npm run dev`
+downloads a small static file server the first time it runs, so it needs an
+internet connection once.
 
-`npm run dev` downloads a small static file server the first time it
-runs, so it needs an internet connection once.
+### 3.2 Option B — any static server
 
-### Option B — any static server
+| Step | Action / Procedure |
+|---|---|
+| 1 | Run `npx --yes serve . -l 5173`, or `python3 -m http.server 5173`. |
+| 2 | Open `http://localhost:5173`. |
 
-```bash
-npx --yes serve . -l 5173
-```
+### 3.3 Option C — open the file directly
 
-Or with Python:
+| Step | Action / Procedure |
+|---|---|
+| 1 | Double-click `index.html`, or drag it into a browser window. |
 
-```bash
-python3 -m http.server 5173
-```
+This works, but some browsers restrict features such as camera access on
+`file://` pages. Use a local server for media features.
 
-### Option C — open the file directly
-
-Double-click `index.html`, or drag it into a browser window.
-
-This works, but some browsers restrict features such as camera access
-on `file://` pages. Use a local server for media features.
-
-### What demo mode gives you
+### 3.4 What demo mode gives you
 
 - Eight sample recipes with photos, ingredients, and cooking steps
 - Full navigation, search, filters, themes, and both languages
@@ -105,17 +126,17 @@ To restore the original sample data, clear the site's local storage for
 
 ## 4. Live mode
 
-Live mode connects the application to a real Supabase project. It has
-four steps.
+Live mode connects the application to a real Supabase project. It has four
+steps.
 
-### Step 1 — Create the Supabase project
+### 4.1 Step 1 — Create the Supabase project
 
-1. Sign in at <https://supabase.com> and create a project.
-2. Wait for the database to finish provisioning.
-3. Open **Project Settings → Data API** (older dashboards: **Settings →
-   API**) and copy:
-   - the **Project URL**, shaped like `https://abcdefghijklmnopqrst.supabase.co`
-   - the **browser key** from **Project Settings → API Keys**
+| Step | Action / Procedure |
+|---|---|
+| 1 | Sign in at <https://supabase.com> and create a project. |
+| 2 | Wait for the database to finish provisioning. |
+| 3 | Open **Project Settings → Data API** (older dashboards: **Settings → API**) and copy the **Project URL**, shaped like `https://abcdefghijklmnopqrst.supabase.co`. |
+| 4 | Copy the **browser key** from **Project Settings → API Keys**. |
 
 The browser key is either:
 
@@ -123,33 +144,32 @@ The browser key is either:
 - a legacy **`anon`** key, shaped like `eyJhbGciOi…` (still accepted).
 
 Both are public credentials by design. Every request they permit is
-restricted by the row-level security policies in `schema.sql`. Never use
-the **secret key** (`sb_secret_…`) or the legacy **`service_role`** key
-in the browser — they bypass row-level security entirely.
+restricted by the row-level security policies in `schema.sql`. Never use the
+**secret key** (`sb_secret_…`) or the legacy **`service_role`** key in the
+browser — they bypass row-level security entirely.
 
-### Step 2 — Create the database
+### 4.2 Step 2 — Create the database
 
-Open **SQL Editor → New query** in the Supabase dashboard, paste the
-whole content of [`schema.sql`](schema.sql), and run it.
+Open **SQL Editor → New query** in the Supabase dashboard, paste the whole
+content of [`schema.sql`](schema.sql), and run it.
 
-The file is idempotent, so running it again is safe and repairs a
-database that was created from an older version of the file.
+The file is idempotent, so running it again is safe and repairs a database
+that was created from an older version of the file.
 
-If the project already existed, run the two repair scripts in this
-order as well. Both are idempotent, so running them twice is harmless:
+If the project already existed, run the two repair scripts in this order as
+well. Both are idempotent, so running them twice is harmless:
 
-1. `supabase/migrations/20261210_live_schema_repair.sql` — adds the
-   columns and the `notifications` table, and points the functions that
-   use `crypt()` at the `extensions` schema where Supabase keeps
-   pgcrypto.
+1. `supabase/migrations/20261210_live_schema_repair.sql` — adds the columns
+   and the `notifications` table, and points the functions that use
+   `crypt()` at the `extensions` schema where Supabase keeps pgcrypto.
 2. `supabase/migrations/20261211_image_captcha.sql` — adds the captcha
    picture: the `captcha_glyphs` and `captcha_challenges` tables and the
    `captcha_new()` and `captcha_verify()` functions.
 3. `supabase/migrations/20261212_blacklist_guard.sql` — puts the
-   deleted-account blacklist under a trigger on `auth.users`, so an
-   account removed from the Supabase dashboard is blocked just like one
-   removed through the application. It also backfills the addresses that
-   were deleted before the trigger existed.
+   deleted-account blacklist under a trigger on `auth.users`, so an account
+   removed from the Supabase dashboard is blocked just like one removed
+   through the application. It also backfills the addresses that were
+   deleted before the trigger existed.
 4. `supabase/migrations/20261213_password_flow.sql` — repairs the password
    change (it read a column that does not exist) and adds the picture-based
    password reset: `begin_password_reset()` and `finish_password_reset()`.
@@ -158,104 +178,83 @@ order as well. Both are idempotent, so running them twice is harmless:
 
 To confirm the result, run the verification query at the end of
 [`supabase/migrations/20261210_live_schema_repair.sql`](supabase/migrations/20261210_live_schema_repair.sql).
-### Turning off the e-mail confirmation
+
+#### Turning off the e-mail confirmation
 
 Supabase can ask a new account to confirm its address by e-mail before it
 may sign in. The built-in SMTP only delivers to project team members, so
 for everybody else the mail never arrives and signing up is impossible.
 
-In the dashboard: **Authentication → Sign In / Providers → Email**, turn
-**Confirm email** off, and save.
+| Step | Action / Procedure |
+|---|---|
+| 1 | In the dashboard, open **Authentication → Sign In / Providers → Email**. |
+| 2 | Turn **Confirm email** off and save. |
 
 With it off, the picture captcha is the only gate on a new account.
 
-### Restoring an address that was blocked
+#### Restoring an address that was blocked
 
-Deleting an account burns its address for good: a tombstone is written
-and the address can never register again. That is the point of the
-feature, but it also means an address you deleted while testing is gone
-from your reach.
+Deleting an account burns its address for good: a tombstone is written and
+the address can never register again. That is the point of the feature, but
+it also means an address you deleted while testing is gone from your reach.
 
-To give an address back, remove its tombstone in the Supabase SQL Editor:
+| Step | Action / Procedure |
+|---|---|
+| 1 | Open the Supabase SQL Editor. |
+| 2 | Run `delete from public.deleted_accounts where lower(email) = lower('<the address>');`. |
+| 3 | Register again from scratch. |
 
-```sql
-delete from public.deleted_accounts
- where lower(email) = lower('<the address>');
+The address can then register again. The profile is gone; the recipes and
+comments that account left behind survive without a name. Run this only for
+an address you own, and never paste a real address into a file in the
+repository.
+
+### 4.3 Step 3 — Configure the browser
+
+| Step | Action / Procedure |
+|---|---|
+| 1 | Copy the environment template: `cp .env.example .env` (on Windows Command Prompt: `copy .env.example .env`). |
+| 2 | Open `.env` and fill in three lines: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_STORAGE_BUCKET=recipe-images`. |
+| 3 | Run `npm run env:build` and check the printed mode. |
+
+The bucket stays `recipe-images` unless you renamed it in the Supabase
+dashboard. If you did, update the storage policies in `schema.sql` to match.
+
+The sign-in and sign-up forms are protected by a captcha picture that the
+database draws itself. It needs no key and no third-party account:
+`schema.sql` creates everything it uses.
+
+`HCAPTCHA_SITE_KEY` is optional and only applies to the older third-party
+widget, which is off by default.
+
+> **Watch out.** Write the value directly after the `=`. A value that starts
+> with `#` is treated as a comment, and the generator now reports that case
+> explicitly instead of silently falling back to demo mode.
+
+`npm run env:build` writes `assets/js/config.js` and prints the resulting
+mode:
+
+```text
+wrote assets\js\config.js  (mode: supabase, key: publishable)
+       captcha: off (no HCAPTCHA_SITE_KEY)
 ```
 
-The address can then register again from scratch. The profile is gone;
-the recipes and comments that account left behind survive without a
-name.
-
-Run this only for an address you own, and never paste a real address
-into a file in the repository.
-
-### Step 3 — Configure the browser
-
-1. Copy the environment template:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   On Windows Command Prompt:
-
-   ```bat
-   copy .env.example .env
-   ```
-
-2. Open `.env` and fill in three lines:
-
-   ```text
-   SUPABASE_URL=https://your-project-ref.supabase.co
-   SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key_here
-   SUPABASE_STORAGE_BUCKET=recipe-images
-   ```
-
-   `SUPABASE_STORAGE_BUCKET` stays `recipe-images` unless you renamed
-   the bucket in the Supabase dashboard. If you did, update the storage
-   policies in `schema.sql` to match.
-
-   The sign-in and sign-up forms are protected by a captcha picture that
-   the database draws itself. It needs no key and no third-party
-   account: `schema.sql` creates everything it uses.
-
-   `HCAPTCHA_SITE_KEY` is optional and only applies to the older
-   third-party widget, which is off by default.
-
-   > **Watch out.** Write the value directly after the `=`. A value that
-   > starts with `#` is treated as a comment, and the generator now
-   > reports that case explicitly instead of silently falling back to
-   > demo mode.
-
-3. Generate the browser configuration:
-
-   ```bash
-   npm run env:build
-   ```
-
-   The script writes `assets/js/config.js` and prints the resulting mode:
-
-   ```text
-   wrote assets\js\config.js  (mode: supabase, key: publishable)
-          captcha: off (no HCAPTCHA_SITE_KEY)
-   ```
-
-   If it reports `mode: demo`, the credentials were not read. Read the
-   error message — it names the exact problem.
+If it reports `mode: demo`, the credentials were not read. Read the error
+message — it names the exact problem.
 
 Full detail, including key rotation and every optional setting, is in
 [CONFIGURATION.md](CONFIGURATION.md).
 
-### Step 4 — Run it
+### 4.4 Step 4 — Run it
 
-```bash
-npm run dev
-```
+| Step | Action / Procedure |
+|---|---|
+| 1 | Run `npm run dev`. |
+| 2 | Open `http://localhost:5173`. |
+| 3 | Sign up or sign in and check that the app talks to Supabase, not to the demo store. |
 
-Open `http://localhost:5173`. The application now signs in against
-Supabase, stores recipes in PostgreSQL, and uploads photos and videos to
-the `recipe-images` bucket.
+The application now signs in against Supabase, stores recipes in PostgreSQL,
+and uploads photos and videos to the `recipe-images` bucket.
 
 ---
 
@@ -286,6 +285,12 @@ Work through this list before you rely on the setup.
 - [ ] The layout works on a desktop, a tablet, and a phone width
 - [ ] The layout works in light, dark, and system themes
 
+| Step | Action / Procedure |
+|---|---|
+| 1 | Work through the lists above in order. |
+| 2 | Record a pass or a fail for every line. |
+| 3 | A fail on any line blocks the deployment until it is fixed. |
+
 ---
 
 ## 6. Deployment
@@ -293,34 +298,34 @@ Work through this list before you rely on the setup.
 The application is a static site. It can be hosted on Vercel, Netlify,
 GitHub Pages, or any static file host.
 
-### Vercel
+### 6.1 Vercel
 
-1. Import the GitHub repository.
-2. Select **Other** as the framework.
-3. Set the build command to `npm run env:build` and the output
-   directory to the repository root.
-4. Add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as project
-   environment variables in **Settings → Environment Variables**.
-5. Deploy.
+| Step | Action / Procedure |
+|---|---|
+| 1 | Import the GitHub repository. |
+| 2 | Select **Other** as the framework. |
+| 3 | Set the build command to `npm run env:build` and the output directory to the repository root. |
+| 4 | Add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as project environment variables in **Settings → Environment Variables**. |
+| 5 | Deploy. |
 
-The build step writes `assets/js/config.js` with the environment values,
-so the published site connects to the same Supabase project.
+The build step writes `assets/js/config.js` with the environment values, so
+the published site connects to the same Supabase project.
 
-Without the build command and the environment variables, the published
-site still works, but it runs in demo mode with sample data.
+Without the build command and the environment variables, the published site
+still works, but it runs in demo mode with sample data.
 
-### Supabase redirect URLs
+### 6.2 Supabase redirect URLs
 
 After deploying, add the production origin to **Authentication → URL
-Configuration → Redirect URLs** so that sign-in and password reset
-return to the deployed site.
+Configuration → Redirect URLs** so that sign-in and password reset return to
+the deployed site.
 
-### Google sign-in
+### 6.3 Google sign-in
 
-If you want Google sign-in, enable the provider under
-**Authentication → Providers → Google**, then set the authorised
-redirect URL to your production origin. The button appears in the sign-in
-dialog on its own once the provider is enabled.
+If you want Google sign-in, enable the provider under **Authentication →
+Providers → Google**, then set the authorised redirect URL to your production
+origin. The button appears in the sign-in dialog on its own once the provider
+is enabled.
 
 ---
 
@@ -328,27 +333,26 @@ dialog on its own once the provider is enabled.
 
 **The site shows sample data even though you configured Supabase.**
 
-`assets/js/config.js` holds empty values. Run `npm run env:build` again
-and check the printed mode. If it says `mode: demo`, the credentials in
-`.env` were not read — the most common cause is a value that starts with
-`#`.
+`assets/js/config.js` holds empty values. Run `npm run env:build` again and
+check the printed mode. If it says `mode: demo`, the credentials in `.env`
+were not read — the most common cause is a value that starts with `#`.
 
 **The feed is empty in live mode.**
 
-The database schema does not match the application. Check the
-`recipes` table in the Supabase table editor; if the `cook_minutes` or
-`video_url` column is missing, re-run `schema.sql` in the SQL Editor.
+The database schema does not match the application. Check the `recipes` table
+in the Supabase table editor; if the `cook_minutes` or `video_url` column is
+missing, re-run `schema.sql` in the SQL Editor.
 
 **Uploads fail with a storage error.**
 
-Confirm the bucket named in `SUPABASE_STORAGE_BUCKET` exists and is
-public, and that the storage policies in `schema.sql` were applied.
+Confirm the bucket named in `SUPABASE_STORAGE_BUCKET` exists and is public,
+and that the storage policies in `schema.sql` were applied.
 
 **The camera or microphone does not work.**
 
 Browsers only grant camera and microphone access on a secure origin.
-`http://localhost` counts as secure, but `http://192.168.x.x` does not.
-Use `localhost`, or serve the site over HTTPS.
+`http://localhost` counts as secure, but `http://192.168.x.x` does not. Use
+`localhost`, or serve the site over HTTPS.
 
 **Port 5173 is already in use.**
 
@@ -368,7 +372,7 @@ Clear the site's local storage in the browser developer tools, or run
 | Document | Purpose |
 |---|---|
 | [README.md](README.md) | Project overview and feature list |
-| [USER_GUIDE.md](USER_GUIDE.md) | How to use the application |
+| [User Manual - How to Use](USER_GUIDE.md) | How to use the application |
 | [CONFIGURATION.md](CONFIGURATION.md) | Every environment variable in detail |
 | [DEVELOPER.md](DEVELOPER.md) | Architecture and coding conventions |
 | [AI_GUIDE.md](AI_GUIDE.md) | Rules for AI assistants working on the project |
