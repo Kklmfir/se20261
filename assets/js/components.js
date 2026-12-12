@@ -158,6 +158,11 @@
         label: t("side.group.mine"),
         items: [
           { id: "write", label: t("nav.write"), icon: "plus" },
+          /* The drafts belong to one account, so the item only shows
+             when somebody is signed in. */
+          count.drafts === undefined
+            ? null
+            : { id: "drafts", label: t("nav.drafts"), icon: "edit", count: count.drafts },
           { id: "saved", label: t("side.saved"), icon: "bookmark", count: count.bookmarks },
           { id: "liked", label: t("side.liked"), icon: "heart", count: count.likes },
           { id: "notifications", label: t("nav.notifications"), icon: "bell", count: count.notifications },
@@ -206,7 +211,7 @@
       ${groups.map(function (group) {
         return html`<div className="nav-group" key=${group.label}>
           <div className="nav-group__label">${group.label}</div>
-          ${group.items.map(function (item) {
+          ${group.items.filter(Boolean).map(function (item) {
             var active = props.activeTab === item.id;
             return html`<button key=${item.id} type="button" className="nav-item"
                 aria-current=${active ? "page" : "false"}

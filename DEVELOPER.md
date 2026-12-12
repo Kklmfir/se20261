@@ -362,6 +362,9 @@ The database source of truth is [schema.sql](schema.sql).
 - A draft is visible to its owner only. The feed holds published recipes, so
   the own-recipe list (`api-recipes.myRecipes`) is the way the owner reaches
   one. Editing a draft offers both publishing it and keeping it a draft.
+- The sidebar holds a drafts entry, right under Write Recipe. It is private to
+  the owner, so the sidebar only offers it to a signed-in account
+  (`counts.drafts` is `undefined` for a guest).
 - Account deletion preserves public recipes/comments and removes private profile data.
 - The deleted email is tombstoned.
 - Likes and bookmarks are personal.

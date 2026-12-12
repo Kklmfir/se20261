@@ -339,6 +339,19 @@ async function main() {
   /* ------------------------------------------------ 9b. own profile */
   section("9b. Profile");
 
+  /* A signed-in account gets a drafts entry in the sidebar, right
+     below Write Recipe. A guest gets none, because a guest has no
+     drafts to open. */
+  /* The count sits next to the label, so the label alone is the handle
+     for the drafts entry. */
+  const draftNav = () => page.locator(".nav-item")
+    .filter({ has: page.locator(".nav-item__label", { hasText: /^(Draf|Drafts)$/ }) });
+  if (!LIVE) {
+    const draftCount = await draftNav().count();
+    check("the sidebar offers a drafts entry", draftCount === 1, `${draftCount} entries`);
+  }
+
+
   /* A draft is not in the feed, so the demo store needs one before the
      profile page can be checked for it. */
   if (!LIVE) {
@@ -485,6 +498,41 @@ async function main() {
         await page.waitForTimeout(600);
         await ownSection.locator(".profile-recipes__filters .filter-chip").first().click();
         await page.waitForTimeout(400);
+      }
+
+      /* The drafts entry of the sidebar opens a page of its own, so a
+         draft is one click away from anywhere in the app. */
+      if (!LIVE) {
+        await draftNav().first().click();
+        await page.waitForTimeout(700);
+
+        const draftTitle = await page.locator(".page__title").innerText();
+        check(
+          "the drafts page has a title of its own",
+          draftTitle.length > 0,
+          draftTitle
+        );
+
+        const draftCards = await page.locator(".recipe-grid .recipe-card").count();
+        check("the drafts page lists the drafts", draftCards > 0, `${draftCards} cards`);
+
+        /* Only drafts belong on that page. */
+        const publishedLeak = await page.locator(".recipe-grid .recipe-card:not(:has(.recipe-card__badge))").count();
+        check(
+          "the drafts page holds drafts only",
+          publishedLeak === 0,
+          `${publishedLeak} published recipes`
+        );
+
+        const editButtons = await page.locator(".recipe-grid .recipe-card__edit").count();
+        check(
+          "every draft on that page can be opened in the editor",
+          editButtons === draftCards,
+          `${editButtons} edit buttons, ${draftCards} cards`
+        );
+
+        await page.locator(".nav-item", { hasText: /^Profil$|^Profile$/ }).first().click();
+        await page.waitForTimeout(600);
       }
     }
   } else {

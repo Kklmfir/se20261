@@ -459,14 +459,26 @@ Three buttons above the list narrow it down:
 | **Terbit** | Only the recipes other people can see |
 | **Draf** | Only the drafts |
 
-### 8.2 Working on a draft
+### 8.2 Finding a draft
 
 A recipe you saved as a draft is not in the feed. Only you can see it, and it
 carries a **Draf** mark on its card.
 
+There are two ways to reach your drafts:
+
+| Where | How |
+|---|---|
+| The sidebar | The **Draf** entry, right under **Tulis Resep**. The number next to it is how many drafts you have. |
+| Your profile | **Profil**, then the **Draf** button above the list of your recipes. |
+
+Both show the same drafts. The sidebar entry only appears when you are signed
+in, because a guest has no drafts.
+
+### 8.3 Working on a draft
+
 | Step | Action / Procedure |
 |---|---|
-| 1 | Open **Profil** and pick the **Draf** button above your recipes. |
+| 1 | Open the **Draf** page from the sidebar. |
 | 2 | Press the pencil button on the draft card, or click the card to open it first. |
 | 3 | Edit the recipe as usual. The editor now offers two buttons: **Publikasikan** puts the recipe in the feed for everybody to see, **Simpan sebagai draf** keeps it private. |
 | 4 | Press **Batal edit** to leave the editor without changing anything. |
@@ -474,7 +486,7 @@ carries a **Draf** mark on its card.
 A draft can also be published from its own page. Open the draft, press
 **Publikasikan**, and it moves into the feed straight away.
 
-### 8.3 Editing it
+### 8.4 Editing it
 
 Click **Edit Profil**.
 
@@ -508,7 +520,7 @@ Click **Simpan perubahan** to keep your edits, or **Batal** to discard them.
 | 2 | Change the fields, the avatar, or the links (up to three). |
 | 3 | Click **Simpan perubahan**, or **Batal** to discard. |
 
-### 8.4 Deleting your account
+### 8.5 Deleting your account
 
 Open **Edit Profil** and use the delete option. Read the warning carefully:
 the account and its private data are removed permanently.

@@ -322,11 +322,16 @@
         .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
     }, [recipes]);
 
+    /* The drafts are private, so the sidebar only offers them to a
+       signed-in account. */
+    var draftCount = ownRecipes.filter(function (r) { return r.status === "draft"; }).length;
+
     var counts = {
       recipes: recipes.length,
       bookmarks: savedIds.length,
       likes: likeIds.length,
       notifications: notifications.filter(function (n) { return !n.is_read; }).length,
+      drafts: user ? draftCount : undefined,
     };
 
     /* The profile page counts what the person wrote, not what the whole
@@ -707,6 +712,40 @@
                 showToast(t("profile.del.done"));
                 navigate("home");
               }} />
+        </div>`;
+      }
+      if (route.name === "drafts") {
+        if (!user) {
+          return html`<div className="empty-state" style=${{ marginTop: "2rem" }}>
+            <strong>${t("auth.signin")}</strong>
+            <p>${t("profile.guest.note")}</p>
+            <button type="button" className="btn btn--outline btn--sm"
+                style=${{ marginTop: "1rem" }}
+                onClick=${function () { setAuthOpen(true); }}>${t("auth.signin")}</button>
+          </div>`;
+        }
+        return html`<div>
+          <h1 className="page__title">${t("page.drafts.title")}</h1>
+          <p className="page__subtitle">${t("page.drafts.subtitle", { n: draftCount })}</p>
+          ${draftCount === 0
+            ? html`<div className="empty-state">
+                <strong>${t("page.drafts.empty")}</strong>
+                <p>${t("page.drafts.empty.hint")}</p>
+                <button type="button" className="btn btn--primary"
+                    style=${{ marginTop: "1rem" }}
+                    onClick=${function () { navigate("write"); }}>
+                  <${Icon} name="plus" size=${15} /> ${t("nav.write")}
+                </button>
+              </div>`
+            : html`<div className="recipe-grid">
+                ${ownRecipes.filter(function (r) { return r.status === "draft"; }).map(function (r) {
+                  return html`<${LMC.ui.RecipeCard} key=${r.id} recipe=${r} t=${t} lang=${tl.lang}
+                      saved=${false}
+                      onToggleSave=${toggleSave}
+                      onEdit=${function (id) { navigate("edit", String(id)); }}
+                      onOpen=${function (id) { navigate("detail", String(id)); }} />`;
+                })}
+              </div>`}
         </div>`;
       }
       if (route.name === "saved") return html`<${CollectionView} kind="saved" />`;
