@@ -1820,13 +1820,26 @@ img {
 }
 
 /* The four media buttons share one height, so the line reads as one
-   row instead of a staircase. */
+   row instead of a staircase. Their padding is a little tighter here,
+   because four of them have to fit on one line. */
 .composer__media .upload-btn,
 .composer__media .photo-capture .btn--sm,
 .composer__media .btn--sm {
   min-height: 34px;
   padding-top: var(--sp-1);
   padding-bottom: var(--sp-1);
+}
+
+.composer__media .upload-btn,
+.composer__media .btn--sm {
+  padding-left: var(--sp-2);
+  padding-right: var(--sp-2);
+}
+
+/* The hint about the file types goes under the buttons, not between
+   them. */
+.composer__media .composer__hint {
+  flex-basis: 100%;
 }
 
 .photo-picker {
