@@ -387,10 +387,23 @@ This cannot be undone.
 Scroll to the comment box on a recipe page and write your comment. You can
 attach your own photo or video, the same way you attach media to a recipe:
 
-- the file button opens the gallery or file manager
-- the camera button takes a new photo
+- **Lampirkan cooksnap** opens the gallery or file manager
+- **Ambil dari Kamera** opens the camera in the page, shows a live preview,
+  and takes the photo when you press **Ambil Foto**
 - **Unggah video** picks a video file
-- **Rekam video** records one with the camera and the microphone
+- **Rekam video** records one with the camera and the microphone, again
+  with a live preview
+
+The camera and the microphone need the permission of the browser. When the
+permission was refused, the message says so and offers a way out:
+
+- **Coba lagi** asks for the camera again.
+- **Atau ambil foto dari kamera perangkat** opens the camera of the phone
+  instead, which is handy on a phone.
+- A recording that had no microphone still works, and it says so.
+
+The camera serves one thing at a time. Starting a recording closes the
+photo camera, and the other way round.
 
 Your photo or video appears as a **cooksnap** underneath your comment.
 

@@ -150,41 +150,42 @@
       </div>` : null}
 
       <div className="composer__bar">
-        <div style=${{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+        <div className="composer__media">
           <label className="upload-btn">
-                      <${Icon} name="camera" size=${14} />
-                      ${t("comments.attach")}
-                      <input ref=${inputRef} type="file" accept="image/*" hidden
-                          onChange=${pickFile} />
-                    </label>
-                    <${PhotoCapture}
-                      t=${t}
-                      onDone=${function (f) { usePhotoFile(f); }} />
-                    <label className="upload-btn">
-                      <${Icon} name="play" size=${14} />
-                      ${t("comments.video.upload")}
-                      <input ref=${videoInputRef} type="file" accept="video/*" hidden
-                          onChange=${pickVideo} />
-                    </label>
-                    <span className="composer__hint">${t("comments.attach.hint")}</span>
-                  </div>
+            <${Icon} name="camera" size=${14} />
+            ${t("comments.attach")}
+            <input ref=${inputRef} type="file" accept="image/*" hidden
+                onChange=${pickFile} />
+          </label>
+          <${PhotoCapture}
+            t=${t}
+            compact=${true}
+            onDone=${function (f) { usePhotoFile(f); }} />
+          <label className="upload-btn">
+            <${Icon} name="play" size=${14} />
+            ${t("comments.video.upload")}
+            <input ref=${videoInputRef} type="file" accept="video/*" hidden
+                onChange=${pickVideo} />
+          </label>
+          <${VideoRecorder}
+            key=${videoKey}
+            t=${t}
+            compact=${true}
+            maxSeconds=${60}
+            maxMB=${window.LMC.api.storage.MAX_VIDEO_MB || 80}
+            onDone=${function (blob) {
+              if (videoPreview) URL.revokeObjectURL(videoPreview);
+              setVideoFile(blob);
+              setVideoPreview(URL.createObjectURL(blob));
+            }} />
+          <span className="composer__hint">${t("comments.attach.hint")}</span>
+        </div>
 
                   ${videoFile ? html`<div className="composer__preview composer__preview--video">
                       <video src=${videoPreview} controls preload="metadata"></video>
                       <button type="button" className="composer__preview-remove" aria-label=${t("comments.remove")}
                           onClick=${clearVideo}><${Icon} name="close" size=${12} /></button>
                     </div>` : null}
-                  <${VideoRecorder}
-                    key=${videoKey}
-                    t=${t}
-                    maxSeconds=${60}
-                    maxMB=${window.LMC.api.storage.MAX_VIDEO_MB || 80}
-                    onDone=${function (blob) {
-                      if (videoPreview) URL.revokeObjectURL(videoPreview);
-                      setVideoFile(blob);
-                      setVideoPreview(URL.createObjectURL(blob));
-                    }} />
-
         <button type="submit" className="btn btn--primary btn--sm"
             disabled=${busy || !text.trim()}
             style=${{ opacity: busy || !text.trim() ? 0.6 : 1 }}>

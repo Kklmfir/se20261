@@ -159,9 +159,27 @@
     }
 
     /**
+     * The browser refuses a camera for a handful of reasons, and they
+     * need different answers: the permission was refused, the device is
+     * missing, or another app holds it. The name of the error says which.
+     */
+    function describeMediaError(err) {
+      var name = (err && err.name) || "";
+      if (name === "NotAllowedError" || name === "SecurityError") return "denied";
+      if (name === "NotFoundError" || name === "OverconstrainedError") return "missing";
+      if (name === "NotReadableError" || name === "AbortError") return "busy";
+      return "unknown";
+    }
+
+    /**
      * Record a short clip from the camera + microphone and resolve with a Blob.
      * Returns a handle: { promise, stop(), stream(), error }.
      * The UI shows the live stream (stream()) and a timer while recording.
+     *
+     * A machine without a microphone, or one where the microphone is
+     * refused, still has a camera worth recording from. When the sound
+     * is the part that fails, the recording continues without it and the
+     * handle says so.
      */
     function createVideoRecorder(opts) {
       opts = opts || {};
@@ -196,9 +214,9 @@
         return handle;
       }
 
-      navigator.mediaDevices
-        .getUserMedia({ video: { facingMode: "user" }, audio: true })
-        .then(function (s) {
+      var wantSound = opts.audio !== false;
+
+      function begin(s) {
           stream = s;
           if (opts.onStream) {
             try { opts.onStream(s); } catch (e) { /* non-fatal */ }
@@ -225,9 +243,31 @@
           if (maxSeconds > 0) {
             timer = setTimeout(function () { handle.stop(); }, maxSeconds * 1000);
           }
-        })
+      }
+
+      /* "ideal" and not an exact constraint: a desktop webcam or a
+         virtual camera does not always call itself "user", and an exact
+         constraint makes the browser refuse the whole request. */
+      var video = { facingMode: { ideal: "user" } };
+
+      navigator.mediaDevices
+        .getUserMedia({ video: video, audio: wantSound })
+        .then(begin)
         .catch(function (err) {
-          rejectFn(err || new Error("Could not access camera/microphone."));
+          /* The sound is the part that failed: go on without it. */
+          if (!wantSound) {
+            rejectFn(err || new Error("Could not access the camera."));
+            return;
+          }
+          navigator.mediaDevices
+            .getUserMedia({ video: video, audio: false })
+            .then(function (s) {
+              handle.silent = true;
+              begin(s);
+            })
+            .catch(function () {
+              rejectFn(err || new Error("Could not access camera/microphone."));
+            });
         });
 
       return handle;
@@ -361,6 +401,7 @@
       uploadAvatar: uploadAvatar,
       uploadVideo: uploadVideo,
       createVideoRecorder: createVideoRecorder,
+      describeMediaError: describeMediaError,
       compress: compress,
       compressAvatar: compressAvatar,
       isVideo: isVideo,

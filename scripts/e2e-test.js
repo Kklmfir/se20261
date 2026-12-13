@@ -352,8 +352,35 @@ async function main() {
       /Komentar Saya|My Comments/i.test(historyTitle),
       historyTitle
     );
+
     const historyItems = await page.locator(".my-comment").count();
     check("comment history renders", historyItems >= 0, `${historyItems} entries`);
+    /* The composer takes a photo and a video with the camera of the
+       device. A file input with the capture attribute only opens the
+       camera on a phone, so the in-app ones are what is checked. */
+    await page.locator(".nav-item", { hasText: /Beranda|Home/ }).first().click();
+    await page.waitForTimeout(900);
+    await page.locator(".recipe-grid .recipe-card").first().click();
+    await page.waitForSelector(".composer", { timeout: 10000 });
+    await page.waitForTimeout(600);
+
+    const photoCamera = await page.locator(".composer .photo-capture").count();
+    check("the comment box offers a camera for a photo", photoCamera >= 1, `${photoCamera}`);
+
+    /* The recorder is a single button in the comment box, and it grows
+       into the recorder once it is used. */
+    const videoRecorder = await page
+      .locator('.composer button:has-text("Rekam video"), .composer button:has-text("Record video")')
+      .count();
+    check("the comment box offers a camera for a video", videoRecorder >= 1, `${videoRecorder}`);
+
+    const captureInputs = await page.locator(".composer input[capture]").count();
+    check(
+      "the comment box needs no capture file input",
+      captureInputs === 0,
+      `${captureInputs} inputs`
+    );
+
   }
 
   /* ------------------------------------------------ 9b. own profile */

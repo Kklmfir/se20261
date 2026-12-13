@@ -405,21 +405,45 @@
       var [preview, setPreview] = useState(null);
       var [err, setErr] = useState("");
       var [live, setLive] = useState(null);
+      var [silent, setSilent] = useState(false);
 
       var recorderRef = React.useRef(null);
       var streamRef = React.useRef(null);
+      var fallbackRef = React.useRef(null);
       var timerRef = React.useRef(null);
+
+      /* The recorder holds the camera too, and it gives it up when the
+         photo camera takes over. */
+      var holder = {
+        stop: function () {
+          if (recorderRef.current && recorderRef.current.stop) recorderRef.current.stop();
+          if (streamRef.current) streamRef.current.getTracks().forEach(function (tr) { tr.stop(); });
+          streamRef.current = null;
+          setLive(null);
+        },
+      };
 
       useEffect(function () {
         return function () {
           if (timerRef.current) clearInterval(timerRef.current);
           if (streamRef.current) streamRef.current.getTracks().forEach(function (tr) { tr.stop(); });
+          releaseCamera(holder);
         };
       }, []);
+
+      /* The live preview needs the stream on the element itself. React
+         cannot set srcObject as an attribute, so it goes on by hand. */
+      var liveRef = React.useRef(null);
+      useEffect(function () {
+        if (live && liveRef.current) liveRef.current.srcObject = live;
+      }, [live]);
 
       async function start() {
         setErr("");
         setBusy(true);
+        /* The previous holder gives up the camera first: a browser serves
+           the camera to one thing at a time. */
+        claimCamera(holder);
         var handle = window.LMC.api.storage.createVideoRecorder({
           maxSeconds: maxSeconds,
           maxMB: maxMB,
@@ -429,7 +453,7 @@
           },
         });
         if (handle.error) {
-          setErr(handle.error.message);
+          setErr(t("video.unavailable"));
           setBusy(false);
           return;
         }
@@ -442,14 +466,23 @@
 
         try {
           var blob = await handle.promise;
+          /* The microphone was refused, but the camera worked: the
+             recording goes on without the sound. */
+          setSilent(!!handle.silent);
           var url = URL.createObjectURL(blob);
           setPreview(url);
           onDone(blob);
         } catch (e) {
-          setErr(e && e.message ? e.message : t("video.recordFailed"));
+          var reason = describeMediaError(e);
+          if (reason === "denied") {
+            var blocked = await isBlocked("camera");
+            if (blocked) reason = "blocked";
+          }
+          setErr(t("video." + reason));
         } finally {
           setRecording(false);
           if (timerRef.current) clearInterval(timerRef.current);
+          releaseCamera(holder);
           setBusy(false);
         }
       }
@@ -465,9 +498,18 @@
       var mm = Math.floor(elapsed / 60);
       var ss = String(elapsed % 60).padStart(2, "0");
 
+      /* The compact form is a single button, for a place that already
+         carries other buttons of its own. */
+      if (props.compact && !live && !preview) {
+        return html`<button type="button" className="btn btn--outline btn--sm"
+            disabled=${busy} onClick=${start}>
+          <${Icon} name="camera" size=${14} /> ${t("video.record")}
+        </button>`;
+      }
+
       return html`<div className="video-recorder">
-        ${live ? html`<video className="video-recorder__live" autoPlay muted playsInline
-            srcObject=${live}></video>` : null}
+        ${live ? html`<video className="video-recorder__live" ref=${liveRef}
+            autoPlay muted playsInline></video>` : null}
 
         ${preview
           ? html`<video className="video-recorder__preview" controls preload="metadata"
@@ -477,7 +519,30 @@
               ${recording ? t("video.recording", { n: mm + ":" + ss }) : t("video.recordHint")}
             </div>`}
 
-        ${err ? html`<div className="form-error" role="alert">${err}</div>` : null}
+        ${silent ? html`<p className="form-note">${t("video.silent")}</p>` : null}
+
+        ${err ? html`<div className="form-error" role="alert">
+            <span>${err}</span>
+            <button type="button" className="link-btn" onClick=${start}>
+              ${t("video.retry")}
+            </button>
+          </div>` : null}
+
+        ${err
+          ? html`<label className="link-btn video-recorder__fallback">
+              ${t("video.fallback")}
+              <input ref=${fallbackRef} type="file" accept="video/*" capture="user" hidden
+                  onChange=${function (e) {
+                    var f = e.target.files && e.target.files[0];
+                    if (fallbackRef.current) fallbackRef.current.value = "";
+                    if (f) {
+                      var url = URL.createObjectURL(f);
+                      setPreview(url);
+                      onDone(f);
+                    }
+                  }} />
+            </label>`
+          : null}
 
         <div className="video-recorder__actions">
           ${!preview
@@ -502,6 +567,45 @@
     }
 
   /* ------------------------------------------------- Photo capture */
+  /* The camera can only serve one thing at a time. A browser gives it
+     to the first one that asks and refuses the second, so whoever asks
+     now shuts the previous one down. */
+  var cameraHolder = null;
+
+  function claimCamera(holder) {
+    if (cameraHolder && cameraHolder !== holder && cameraHolder.stop) {
+      try { cameraHolder.stop(); } catch (e) { /* the other one closes itself */ }
+    }
+    cameraHolder = holder;
+  }
+
+  function releaseCamera(holder) {
+    if (cameraHolder === holder) cameraHolder = null;
+  }
+
+  /* A browser that the user told "no" once keeps saying no for that
+     site, and it stops asking. That case needs a different answer than
+     a permission the user simply dismissed. */
+  function isBlocked(name) {
+    if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve(false);
+    return navigator.permissions.query({ name: name }).then(function (s) {
+      return s.state === "denied";
+    }).catch(function () { return false; });
+  }
+
+  /* The reason the browser gave for refusing the camera. The storage API
+     knows the names; a local copy keeps this file independent. */
+  function describeMediaError(err) {
+    if (window.LMC.api.storage && window.LMC.api.storage.describeMediaError) {
+      return window.LMC.api.storage.describeMediaError(err);
+    }
+    var name = (err && err.name) || "";
+    if (name === "NotAllowedError" || name === "SecurityError") return "denied";
+    if (name === "NotFoundError" || name === "OverconstrainedError") return "missing";
+    if (name === "NotReadableError" || name === "AbortError") return "busy";
+    return "unknown";
+  }
+
   /**
    * Takes a photo with the device camera and hands the resulting File to
    * onDone. A file input with the capture attribute only opens the camera
@@ -519,13 +623,17 @@
 
     var videoRef = React.useRef(null);
     var streamRef = React.useRef(null);
+    var fallbackRef = React.useRef(null);
 
     function stopStream() {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(function (tr) { tr.stop(); });
         streamRef.current = null;
       }
+      releaseCamera(holder);
     }
+
+    var holder = { stop: function () { setLive(null); stopStream(); } };
 
     useEffect(function () {
       return function () { stopStream(); };
@@ -542,7 +650,11 @@
         setErr(t("camera.unavailable"));
         return;
       }
+      setErr("");
       setBusy(true);
+      /* The previous holder gives up the camera first: a browser serves
+         the camera to one thing at a time. */
+      claimCamera(holder);
       try {
         /* The back camera takes the better picture of a dish. */
         var s = await navigator.mediaDevices.getUserMedia({
@@ -552,7 +664,14 @@
         streamRef.current = s;
         setLive(s);
       } catch (e) {
-        setErr(t("camera.denied"));
+        /* A refused permission and a busy camera need different
+           answers, so the reason is kept. */
+        var reason = describeMediaError(e);
+        if (reason === "denied") {
+          var blocked = await isBlocked("camera");
+          if (blocked) reason = "blocked";
+        }
+        setErr(t("camera." + reason));
       }
       setBusy(false);
     }
@@ -583,7 +702,11 @@
               autoPlay muted playsInline></video>`
         : null}
 
-      ${err ? html`<div className="form-error" role="alert">${err}</div>` : null}
+      ${err ? html`<div className="form-error" role="alert">
+          <span>${err}</span>
+          <button type="button" className="link-btn" onClick=${open}
+              disabled=${busy}>${t("camera.retry")}</button>
+        </div>` : null}
 
       <div className="photo-capture__actions">
         ${live
@@ -599,7 +722,19 @@
             </button>`}
       </div>
 
-      ${live
+      ${err
+        ? html`<label className="link-btn photo-capture__fallback">
+            ${t("camera.fallback")}
+            <input ref=${fallbackRef} type="file" accept="image/*" capture="user" hidden
+                onChange=${function (e) {
+                  var f = e.target.files && e.target.files[0];
+                  if (fallbackRef.current) fallbackRef.current.value = "";
+                  if (f) onDone(f);
+                }} />
+          </label>`
+        : null}
+
+      ${live || props.compact
         ? null
         : html`<p className="photo-capture__hint">${t("camera.hint")}</p>`}
     </div>`;

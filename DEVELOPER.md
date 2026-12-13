@@ -370,6 +370,20 @@ The database source of truth is [schema.sql](schema.sql).
   capture attribute on a phone only, and falls back to the file manager on a
   desktop. The component opens `getUserMedia` itself, draws a frame onto a
   canvas, and hands the File to `onDone`, the same way `VideoRecorder` does.
+- The camera serves one thing at a time. `claimCamera` in `components.js`
+  keeps a single holder: whoever asks for the camera shuts the previous one
+  down, so the photo camera and the video recorder never fight over it.
+- `facingMode` is always `ideal`, never an exact constraint. An exact
+  constraint makes the browser refuse the request on a desktop webcam.
+- A live preview needs its stream on the element: React cannot set
+  `srcObject` as an attribute, so it is set through a ref.
+- `describeMediaError` in `api-storage.js` turns the browser's error name
+  into a reason the page can explain: denied, missing, busy, or blocked.
+  A blocked camera needs the site settings, so it is told apart from a
+  permission the user simply dismissed.
+- `PhotoCapture` and `VideoRecorder` take a `compact` flag. In the compact
+  form they are a single button, for a place that already carries other
+  buttons of its own. The comment box uses it.
 - Account deletion preserves public recipes/comments and removes private profile data.
 - The deleted email is tombstoned.
 - Likes and bookmarks are personal.
