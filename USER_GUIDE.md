@@ -577,6 +577,27 @@ back.
 
 ---
 
+## 9b. The footer
+
+The footer holds three columns of links, and every one of them leads
+somewhere.
+
+| Column | Link | Where it goes |
+|---|---|---|
+| Jelajahi | Beranda | The home feed |
+| Jelajahi | Resep Populer | The most liked recipes |
+| Jelajahi | Kategori | The categories |
+| Akun | Tulis Resep | The write form |
+| Akun | Disimpan | The recipes you saved |
+| Akun | Disukai | The recipes you liked |
+| Tentang | Proyek Software Engineering · President University | The repository on GitHub |
+| Tentang | MIT License | The license file on GitHub |
+
+The line at the very bottom, **Dibuat oleh Group 5 SE IT3-2025**, opens
+the repository as well. The two links to GitHub open in a new tab.
+
+---
+
 ## 10. Appearance and language
 
 ### 10.1 Theme and language

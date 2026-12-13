@@ -381,6 +381,11 @@ The database source of truth is [schema.sql](schema.sql).
   into a reason the page can explain: denied, missing, busy, or blocked.
   A blocked camera needs the site settings, so it is told apart from a
   permission the user simply dismissed.
+- The footer holds links to the pages of the app and to the repository.
+  The page links carry a route name and are walked to with the same
+  `navigate` the sidebar uses; the project links carry a full address
+  and open in a new tab. The repository address lives in one place,
+  `REPO_URL` in `components.js`.
 - `PhotoCapture` and `VideoRecorder` take a `compact` flag. In the compact
   form they are a single button, for a place that already carries other
   buttons of its own. The comment box uses it.

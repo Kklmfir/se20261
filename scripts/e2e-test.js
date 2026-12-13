@@ -386,6 +386,47 @@ async function main() {
   /* ------------------------------------------------ 9b. own profile */
   section("9b. Profile");
 
+  /* Every link of the footer leads somewhere: the ones of the app walk
+     to their page, the ones of the project open the repository. */
+  {
+    const footerLinks = await page.locator(".site-footer a").count();
+    check("the footer has links", footerLinks > 0, `${footerLinks} links`);
+
+    /* The app keeps its pages in its own state, so a link to a page of
+       the app walks there on the click. Every link of the footer must
+       either walk to a page or carry a full address. */
+    const deadLinks = await page.evaluate(() => {
+      let dead = 0;
+      document.querySelectorAll(".site-footer a").forEach((a) => {
+        const href = (a.getAttribute("href") || "").trim();
+        if (href === "" || href === "#") return;         /* walks on the click */
+        if (!/^https?:\/\//i.test(href)) dead++;
+      });
+      return dead;
+    });
+    check("no footer link points nowhere", deadLinks === 0, `${deadLinks} dead links`);
+
+    const repoLink = await page
+      .locator('.site-footer a[href*="github.com/Kklmfir/se20261"]')
+      .count();
+    check("the footer points at the repository", repoLink >= 1, `${repoLink} links`);
+
+    const licenseLink = await page
+      .locator('.site-footer a[href*="/LICENSE"]')
+      .count();
+    check("the footer points at the license", licenseLink >= 1, `${licenseLink} links`);
+
+    /* The first column walks to the pages of the app. */
+    await page.locator(".site-footer a", { hasText: /Resep Populer|Popular Recipes/ }).first().click();
+    await page.waitForTimeout(900);
+    const popularTitle = await page.locator(".page__title").first().innerText();
+    check(
+      "a footer link walks to its page",
+      /Resep Populer|Popular Recipes/i.test(popularTitle),
+      popularTitle
+    );
+  }
+
   /* A signed-in account gets a drafts entry in the sidebar, right
      below Write Recipe. A guest gets none, because a guest has no
      drafts to open. */

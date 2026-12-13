@@ -1224,22 +1224,40 @@
   }
 
   /* ------------------------------------------------------------- Footer */
+  /* Every link in the footer leads somewhere: the ones that belong to
+     the app walk to their page, the ones that belong to the project
+     open the repository. */
+  var REPO_URL = "https://github.com/Kklmfir/se20261";
+  var LICENSE_URL = REPO_URL + "/blob/main/LICENSE";
+
   function Footer(props) {
     var t = props.t;
     var year = new Date().getFullYear();
+    var navigate = props.onNavigate || function () {};
 
     var columns = [
       {
         title: t("footer.explore"),
-        links: [t("nav.home"), t("side.popular"), t("side.categories")],
+        links: [
+          { label: t("nav.home"), page: "home" },
+          { label: t("side.popular"), page: "popular" },
+          { label: t("side.categories"), page: "categories" },
+        ],
       },
       {
         title: t("footer.account"),
-        links: [t("nav.write"), t("side.saved"), t("side.liked")],
+        links: [
+          { label: t("nav.write"), page: "write" },
+          { label: t("side.saved"), page: "saved" },
+          { label: t("side.liked"), page: "liked" },
+        ],
       },
       {
         title: t("footer.about"),
-        links: [t("footer.tag"), "MIT License"],
+        links: [
+          { label: t("footer.tag"), href: REPO_URL },
+          { label: "MIT License", href: LICENSE_URL },
+        ],
       },
     ];
 
@@ -1250,8 +1268,15 @@
             return html`<div className="footer-col" key=${col.title}>
               <div className="footer-col__title">${col.title}</div>
               <ul className="footer-col__list">
-                ${col.links.map(function (label, i) {
-                  return html`<li key=${i}><a href="#" onClick=${function (e) { e.preventDefault(); }}>${label}</a></li>`;
+                ${col.links.map(function (link, i) {
+                  return html`<li key=${i}>
+                    ${link.href
+                      ? html`<a href=${link.href} target="_blank" rel="noopener noreferrer">${link.label}</a>`
+                      : html`<a href="#" onClick=${function (e) {
+                          e.preventDefault();
+                          navigate(link.page);
+                        }}>${link.label}</a>`}
+                  </li>`;
                 })}
               </ul>
             </div>`;
@@ -1260,7 +1285,7 @@
 
         <div className="site-footer__inner">
           <span>© ${year} ${t("brand.name")} — ${t("footer.tag")}</span>
-          <span>${t("footer.rights")}</span>
+          <a href=${REPO_URL} target="_blank" rel="noopener noreferrer">${t("footer.rights")}</a>
         </div>
       </div>
     </footer>`;

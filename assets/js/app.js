@@ -790,7 +790,7 @@
             </div>
           </main>
 
-          <${LMC.ui.Footer} t=${t} />
+          <${LMC.ui.Footer} t=${t} onNavigate=${navigate} />
         </div>
       </div>
 
