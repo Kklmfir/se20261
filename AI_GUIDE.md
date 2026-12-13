@@ -299,6 +299,7 @@ drops the others. The session id comes from the JWT claims
 `auth.sessions.session_id` does not exist in this project, and reading it
 fails every password change with SQLSTATE 42703.
 
+### Captcha
 
 The sign-in and sign-up forms are guarded by `public.captcha_new()` and
 `public.captcha_verify()`. Two rules come with it:
@@ -315,10 +316,70 @@ Keep `set search_path = public, extensions` on every function that calls
 `crypt()` or `gen_salt()`: Supabase installs pgcrypto in the `extensions`
 schema, and with `public` alone those calls fail at runtime with
 "function gen_salt(unknown, integer) does not exist".
-- Private API credentials
-- Session tokens
-- Password dumps
-- Authentication-code data
+
+### Private API credentials
+
+Never expose or generate:
+
+- Supabase service-role keys
+- Supabase secret keys
+- Database passwords
+- hCaptcha secret keys
+
+### Credentials and contact information
+
+Nothing goes into the repository unless the owner allowed it:
+
+- A credential belongs in `.env`, which is git-ignored. The Supabase
+  browser key in `assets/js/config.js` is the one exception, and it is
+  public by design: row-level security is what restricts it. A secret
+  key (`sb_secret_`, or the legacy `service_role` JWT) is never allowed
+  anywhere in the repository.
+- A personal e-mail address belongs in `scripts/allowed-contacts.txt`,
+  with a reason beside it, and nowhere else. The address published in
+  the README is listed there.
+- Everything else uses a made-up address, like `almer.demo@lmc.test`.
+
+Run `npm run check:secrets` before committing. It scans the tracked
+files and fails when it finds a credential or an address that is neither
+allowed nor an obvious placeholder.
+
+### The deleted-account blacklist
+
+The tombstone in `public.deleted_accounts` is the only thing that stops a
+deleted address from coming back. Two triggers on `auth.users` keep it
+honest:
+
+- `after delete` writes the tombstone, so an account removed from the
+  Supabase dashboard leaves a trace just like one removed through the
+  application.
+- `before insert` refuses a burned address, so the block holds even when
+  somebody calls the Supabase Auth API directly and skips the
+  application.
+
+Never delete from `public.deleted_accounts` to "let somebody back in".
+Remove the row deliberately, in the SQL editor, on purpose.
+
+### Function permissions
+
+Postgres grants EXECUTE on a new function to PUBLIC. A `grant` statement
+only adds rights; it never takes any away. So a SECURITY DEFINER function
+is reachable by the anon key unless it is revoked, and a grant to `anon`
+is a deliberate decision that has to be written down.
+
+Two rules:
+
+- Every function that is not on the list of client-callable RPCs gets
+  `revoke execute on function ... from public, anon, authenticated;`.
+  The list is the `grant execute` block at the end of [schema.sql](schema.sql).
+- A function that hands out a secret, or accepts one, is never callable by
+  `anon`. `issue_auth_code()` returned a verification code in clear text
+  and `reset_my_password()` accepted one: together, with the anon key
+  alone, they were enough to take over any account in the project. Both
+  are revoked now, and the picture captcha replaced them.
+
+When a new RPC is added, decide who may call it, then write both the
+`grant` and the `revoke`.
 
 Only publishable/anon browser keys belong in browser configuration.
 
